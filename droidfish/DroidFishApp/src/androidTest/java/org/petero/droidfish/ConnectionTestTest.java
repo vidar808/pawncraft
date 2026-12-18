@@ -443,6 +443,13 @@ public class ConnectionTestTest {
         assertTrue(commands("position ").get(1).endsWith(" moves g1f3 g8f6 b1c3"));
     }
 
+    // The test rotates only the board activity. Opening the connection test
+    // and going Back can each rotate the display again. During the transition
+    // Espresso can see the new button before Android can route a tap to it.
+    private void awaitRecoveryWindow() throws java.util.concurrent.TimeoutException {
+        instrumentation.getUiAutomation().waitForIdle(600, 10000);
+    }
+
     @Test public void interruptedTurnCanBeResumedAfterLastRetry() throws Exception {
         DroidFish app = timedGame(4);
         play(app, "g1f3");
@@ -471,18 +478,21 @@ public class ConnectionTestTest {
             });
             return ready[0];
         });
-        instrumentation.getUiAutomation().waitForIdle(500, 10000);
+        awaitRecoveryWindow();
         assertTrue(turn(app).contains(app.getString(R.string.conn_stopped)));
         onView(withId(R.id.testEngineConnection)).check(matches(isCompletelyDisplayed())).perform(click());
         awaitText(R.string.conn_ready, 30);
+        awaitRecoveryWindow();
         // A successful test offers to resume. Back must leave that choice open.
         androidx.test.espresso.Espresso.pressBack();
         TestWindows.awaitFocus(instrumentation, app);
+        awaitRecoveryWindow();
         assertTrue("Back must leave the turn interrupted",
                 turn(app).contains(app.getString(R.string.conn_stopped)));
         assertEquals(4, commands("go ").size());
         onView(withId(R.id.testEngineConnection)).check(matches(isCompletelyDisplayed())).perform(click());
         awaitText(R.string.conn_ready, 30);
+        awaitRecoveryWindow();
         onView(withId(R.id.conn_close)).perform(scrollTo())
                 .check(matches(withText(R.string.conn_resume_game))).perform(click());
         TestWindows.awaitFocus(instrumentation, app);
