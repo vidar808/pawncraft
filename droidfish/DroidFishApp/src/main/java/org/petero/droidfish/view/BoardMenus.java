@@ -45,14 +45,38 @@ public final class BoardMenus extends DrawerLayout.SimpleDrawerListener {
         if (event.getKeyCode() != KeyEvent.KEYCODE_MENU) return false;
         if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) {
             // Unlike an arrow key, Menu can leave the window in touch mode.
-            // Let onDrawerOpened transfer keyboard focus from the current control.
+            // Leave touch mode before transferring focus into the list.
             if (drawers.isInTouchMode()) {
                 View current = drawers.findFocus();
                 (current != null ? current : drawers).requestFocusFromTouch();
             }
-            drawers.openDrawer(Gravity.LEFT);
+            open(drawers, Gravity.LEFT);
         }
         return true;
+    }
+
+    private static void open(DrawerLayout drawers, int side) {
+        // Menu can be pressed while Game actions is open. Finish closing
+        // that drawer first so its original trigger gets focus back.
+        int other = side == Gravity.LEFT ? Gravity.RIGHT : Gravity.LEFT;
+        if (drawers.isDrawerVisible(other))
+            drawers.closeDrawer(other, false);
+
+        // Moving a drawer off screen does not stop its pending slide.
+        // Retarget the animation even before its first visible frame.
+        if (!drawers.isDrawerVisible(side))
+            drawers.closeDrawers();
+
+        boolean touch = drawers.isInTouchMode();
+        // The next key can arrive before the first animation frame and
+        // otherwise moves the board cursor underneath the sliding drawer.
+        drawers.openDrawer(side, touch);
+        if (!touch) {
+            // For a non-animated open, DrawerLayout calls onDrawerOpened
+            // before making the list visible. It can accept focus now.
+            View list = drawers.findViewById(side == Gravity.LEFT ? R.id.left_drawer : R.id.right_drawer);
+            list.requestFocus();
+        }
     }
 
     public void bind(View trigger, int gravity, int title, int side) {
@@ -61,7 +85,7 @@ public final class BoardMenus extends DrawerLayout.SimpleDrawerListener {
         trigger.setFocusableInTouchMode(false);
         trigger.setFocusable(true);
         trigger.setBackgroundResource(R.drawable.board_menu_focus);
-        trigger.setOnClickListener(v -> drawers.openDrawer(gravity));
+        trigger.setOnClickListener(v -> open(drawers, gravity));
         trigger.setAccessibilityDelegate(new View.AccessibilityDelegate() {
             @Override public void onInitializeAccessibilityNodeInfo(View host, AccessibilityNodeInfo info) {
                 super.onInitializeAccessibilityNodeInfo(host, info);

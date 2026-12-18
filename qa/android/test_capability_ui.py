@@ -12,6 +12,14 @@ GROUPS = {
             "oneTouchAndPromotionUseExistingMoveFlow", "firstLayoutAndResizeExposeBoundsBeforeDraw",
             "captureAndMateAreAnnounced", "keyboardCursorAndSelectionSurviveBoardRebuild",
         ],
+        "BoardNavigationTest": [
+            "tabExitsAndReturnsToTheSameSquare", "selectionAndKeyboardMoveSurviveRebuildOnBothFlips",
+            "hardwareMenuStillOpensAndClosesWithoutMoving", "immediateArrowAfterMenuNavigatesTheDrawerOnly",
+            "switchingFromGameActionsToMenuReturnsToBlackClock", "bothClockMenusAcceptKeyboardAndReturnFocus",
+            "menuInterruptsGameActionsBeforeFirstFrame",
+            "editorPaletteAndMenuReturnToTheirStartingControls", "quickPlayAndModeCancelReturnToKeyboardTrigger",
+            "rebuildDoesNotMoveControlFocusBackToBoard",
+        ],
         "BoardAnimationTest": ["completedMoveHasNoStaleAnimationFrame"],
     },
     "history-recovery": {
