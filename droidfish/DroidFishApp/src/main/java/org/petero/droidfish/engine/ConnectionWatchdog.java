@@ -38,6 +38,7 @@ final class ConnectionWatchdog {
 
     private long lastActivity;       // Last time a line was received or a wait began
     private boolean searching;
+    private long searchStart;
     private boolean awaitUciOk;
     private boolean awaitStop;
     private final ArrayDeque<Boolean> awaitReady = new ArrayDeque<>(); // True for a probe
@@ -102,6 +103,7 @@ final class ConnectionWatchdog {
             break;
         case "go":
             searching = true;
+            searchStart = now;
             if (!serverPing && !answersProbes && !probePending && failedTrials < MAX_FAILED_TRIALS) {
                 startProbe(now);
                 return true;
@@ -148,9 +150,12 @@ final class ConnectionWatchdog {
     /** A delayed reply is worth showing during a search, without changing the
      *  loss deadline. Never count a trial against an unproven engine. */
     synchronized boolean checkingConnection(long now) {
-        if (!searching || awaitStop)
+        if (!searching)
             return false;
-        long silence = now - lastActivity;
+        // Force move sends "stop" and resets lastActivity, but the player
+        // still needs a reply. Only incoming traffic proves contact. The
+        // computer player filters out canceled searches.
+        long silence = now - Math.max(searchStart, lastReceived);
         if (serverPing) {
             // A PING can already be outstanding when the search starts.
             return pingPending && Math.min(silence, now - pingTime) >= CHECK_NOTICE_DELAY_MS;

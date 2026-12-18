@@ -25,6 +25,10 @@ GROUPS = {
         "silentSocketChecksBeforeRetrying", "latePongRestoresSameSearch",
         "promptPongKeepsThinking", "leavingAnalysisClearsConnectionCheck",
     ]},
+    "probes": {"ConnectionTestTest": [
+        "forceMoveKeepsCheckUntilContact", "promptAndLateReadyokKeepSameSearch",
+        "unansweredProbeSurvivesRotationAndRetries",
+    ]},
     "pairing": {"PairByCodeTest": [
         "codeLeadsFromTheBoardToAnEngineThatPlays", "wrongCodeCanBeCorrected", "codeNeedsSixDigits",
         "serverWithoutACodeSaysSo", "serverIsFoundOnTheNetwork", "noServerOnTheNetworkAsksForTheAddress",

@@ -70,6 +70,19 @@ public class ConnectionWatchdogTest {
     }
 
     @Test
+    public void forceMoveDoesNotAnswerALegacyProbe() {
+        searchWithWorkingEngine();
+        assertEquals(Action.SEND_PROBE, after(15));
+        w.sending(PROBE, now);
+        assertEquals(Action.NONE, after(2));
+        assertTrue(w.checkingConnection(now));
+        send("stop");
+        assertTrue(w.checkingConnection(now));
+        assertTrue(receive("bestmove e2e4"));
+        assertFalse(w.checkingConnection(now));
+    }
+
+    @Test
     public void unansweredProbeMeansConnectionLost() {
         searchWithWorkingEngine();
         assertEquals(Action.SEND_PROBE, after(15));
@@ -206,7 +219,7 @@ public class ConnectionWatchdogTest {
     }
 
     @Test
-    public void idlePingCannotWarnImmediatelyOnGoOrAfterStop() {
+    public void idlePingGetsGraceOnGoAndForceMoveIsNotContact() {
         w.useServerPing(now);
         assertEquals(Action.SEND_PING, after(15));
         assertEquals(Action.NONE, after(10));
@@ -216,7 +229,7 @@ public class ConnectionWatchdogTest {
         assertEquals(Action.NONE, after(2));
         assertTrue(w.checkingConnection(now));
         send("stop");
-        assertFalse(w.checkingConnection(now));
+        assertTrue(w.checkingConnection(now));
         assertEquals(Action.CONNECTION_LOST, after(18));
     }
 

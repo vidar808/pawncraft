@@ -470,10 +470,27 @@ public class ConnectionTestTest {
         verifyResumedTurn(app, 40000); // The silent wait also costs clock time.
     }
 
+    @Test public void forceMoveKeepsCheckUntilContact() throws Exception {
+        DroidFish app = quietSearch(false);
+        awaitCheck(app);
+        instrumentation.runOnMainSync(app.ctrl::stopSearch);
+        await("force move requested", 5, () -> !commands("stop").isEmpty());
+        // The player still needs an answer. Wait through two watchdog ticks.
+        SystemClock.sleep(2500);
+        assertTrue(turn(app), turn(app).contains(app.getString(R.string.conn_checking)));
+        server.sendToHeldSearch("bestmove g8f6");
+        awaitReply(app, "g1f3", "g8f6");
+        assertEquals(1, commands("go ").size());
+    }
+
     @Test public void latePongRestoresSameSearch() throws Exception {
         DroidFish app = quietSearch(false);
         awaitCheck(app);
         server.sendToHeldSearch("PONG");
+        finishSameSearch(app);
+    }
+
+    private void finishSameSearch(DroidFish app) throws Exception {
         await("still thinking on the original connection", 5,
                 () -> turn(app).contains(app.getString(R.string.thinking)));
         assertFalse(turn(app).contains(app.getString(R.string.conn_checking)));
@@ -484,15 +501,50 @@ public class ConnectionTestTest {
 
     @Test public void promptPongKeepsThinking() throws Exception {
         DroidFish app = quietSearch(true);
+        verifyStillThinking(app);
+        finishSameSearch(app);
+    }
+
+    private void verifyStillThinking(DroidFish app) {
         // Stay in the same search beyond the notice delay and a watchdog tick.
         long until = SystemClock.uptimeMillis() + 3500;
         while (SystemClock.uptimeMillis() < until) {
             assertTrue(turn(app).contains(app.getString(R.string.thinking)));
             SystemClock.sleep(100);
         }
-        server.sendToHeldSearch("bestmove g8f6");
-        awaitReply(app, "g1f3", "g8f6");
-        assertEquals(1, commands("go ").size());
+    }
+
+    private DroidFish legacySearch() throws Exception {
+        server.holdFirstSearch = true;
+        server.legacyProbes = true;
+        DroidFish app = timedGame(0);
+        play(app, "g1f3");
+        await("probe after successful trial", 30, () -> server.searchProbes == 2);
+        assertTrue(commands("PING").isEmpty());
+        assertTrue(turn(app).contains(app.getString(R.string.thinking)));
+        return app;
+    }
+
+    @Test public void promptAndLateReadyokKeepSameSearch() throws Exception {
+        DroidFish app = legacySearch();
+        server.sendToHeldSearch("readyok");
+        verifyStillThinking(app);
+        await("next probe", 25, () -> server.searchProbes == 3);
+        awaitCheck(app);
+        server.sendToHeldSearch("readyok");
+        finishSameSearch(app);
+    }
+
+    @Test public void unansweredProbeSurvivesRotationAndRetries() throws Exception {
+        DroidFish app = legacySearch();
+        awaitCheck(app);
+        onRotatedBoard(app, () -> {
+            assertTrue(turn(app).contains(app.getString(R.string.conn_checking)));
+            onView(withId(R.id.status)).check(matches(isCompletelyDisplayed()));
+            await("retry after probe timeout", 40,
+                    () -> turn(app).contains(app.getString(R.string.conn_reconnecting, 1, 3)));
+            verifyResumedTurn(app, 40000);
+        });
     }
 
     @Test public void leavingAnalysisClearsConnectionCheck() throws Exception {
@@ -535,6 +587,14 @@ public class ConnectionTestTest {
         assertEquals(Arrays.asList(TextIO.startPosFEN, "g1f3"), app.ctrl.getExplorerLine());
         assertFalse(turn(app).contains(app.getString(R.string.thinking)));
         onView(withId(R.id.testEngineConnection)).check(matches(isCompletelyDisplayed()));
+        onRotatedBoard(app, () -> resumeOnRotatedBoard(app));
+    }
+
+    private interface BoardCheck {
+        void run() throws Exception;
+    }
+
+    private void onRotatedBoard(DroidFish app, BoardCheck check) throws Exception {
         // Rotate the display as a player would. Rotating just the board
         // forces the connection test and Back to rotate the screen again,
         // even while Espresso sees the new buttons as ready to tap.
@@ -543,13 +603,14 @@ public class ConnectionTestTest {
         boolean autoRotate = Settings.System.getInt(context.getContentResolver(),
                 Settings.System.ACCELEROMETER_ROTATION, 0) != 0;
         try {
-            resumeOnRotatedBoard(app, ui, rotation);
+            rotateBoard(app, ui, rotation);
+            check.run();
         } finally {
             assertTrue(ui.setRotation(autoRotate ? UiAutomation.ROTATION_UNFREEZE : rotation));
         }
     }
 
-    private void resumeOnRotatedBoard(DroidFish app, UiAutomation ui, int rotation) throws Exception {
+    private void rotateBoard(DroidFish app, UiAutomation ui, int rotation) throws Exception {
         boolean portrait = app.getResources().getConfiguration().orientation == Configuration.ORIENTATION_PORTRAIT;
         View[] old = new View[1];
         instrumentation.runOnMainSync(() -> old[0] = app.findViewById(R.id.testEngineConnection));
@@ -569,6 +630,9 @@ public class ConnectionTestTest {
             return ready[0];
         });
         ui.waitForIdle(600, 10000);
+    }
+
+    private void resumeOnRotatedBoard(DroidFish app) throws Exception {
         assertTrue(turn(app).contains(app.getString(R.string.conn_stopped)));
         onView(withId(R.id.testEngineConnection)).check(matches(isCompletelyDisplayed())).perform(click());
         awaitText(R.string.conn_ready, 30);

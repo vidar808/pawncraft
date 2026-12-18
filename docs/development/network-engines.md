@@ -229,7 +229,9 @@ Example with config:
   as a rejected login needs the player's attention.
 - During engine play or analysis, **Checking connection…** appears beside
   the turn if a liveness check goes unanswered for two seconds. The board
-  returns to normal when traffic resumes. The clock keeps running.
+  returns to normal when traffic resumes. Asking the engine to move now
+  keeps the check visible until it answers or the connection times out.
+  The clock keeps running in timed games.
   The app normally sends a PING after 15 seconds of silence and allows
   another 30 seconds for a reply. With older servers it only shows the
   message for engines that have answered an in-search `isready` probe.

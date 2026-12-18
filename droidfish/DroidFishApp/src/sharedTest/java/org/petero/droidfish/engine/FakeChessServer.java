@@ -43,9 +43,11 @@ public final class FakeChessServer implements AutoCloseable {
     public volatile int dropSearches;
     public volatile String reply = "";
 
-    /** Advertise PING and let the test control the first search on an open socket. */
+    /** Let the test control the first search on an open socket. */
     public volatile boolean holdFirstSearch;
     public volatile boolean answerPings;
+    public volatile boolean legacyProbes;
+    public volatile int searchProbes;
     private volatile Socket heldSearch;
 
     public void sendToHeldSearch(String line) throws IOException {
@@ -220,7 +222,7 @@ public final class FakeChessServer implements AutoCloseable {
         if (token.isEmpty()) {
             send(s, "info string Chess-UCI-Server auth disabled");
         } else {
-            send(s, holdFirstSearch ? "AUTH_REQUIRED protocol=2 caps=ping" : "AUTH_REQUIRED");
+            send(s, holdFirstSearch && !legacyProbes ? "AUTH_REQUIRED protocol=2 caps=ping" : "AUTH_REQUIRED");
             String login = in.readLine();
             received.add(login);
             if (login != null && login.startsWith("PAIR ") && pairingCode != null) {
@@ -256,7 +258,9 @@ public final class FakeChessServer implements AutoCloseable {
                     send(s, "option name Style type spin default 0 min 0 max 100");
                 send(s, "uciok");
             } else if (line.equals("isready")) {
-                send(s, "readyok");
+                // Prove support on the initial trial. The test controls later replies.
+                if (s != heldSearch || !legacyProbes || ++searchProbes == 1)
+                    send(s, "readyok");
             } else if (line.startsWith("go ")) {
                 if (holdFirstSearch && heldSearch == null) {
                     heldSearch = s;
