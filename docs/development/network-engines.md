@@ -127,11 +127,11 @@ When the TCP connection arrives at Chess-UCI-Server:
 6. Acquire semaphore (max_connections limit)
 7. SessionManager: try to reattach to existing warm session, or spawn new engine:
    engine_process = session_manager.get_or_create(engine_name, engine_path)
-8. Start heartbeat task (sends "isready" to engine)
-9. Process initial UCI handshake:
+8. Process initial UCI handshake:
    ├── Send "uci" command to engine
-   ├── Send custom_variables as setoption commands
-   └── Wait for "uciok" response
+   ├── Wait for "uciok" response
+   └── Send custom_variables as setoption commands
+9. Start heartbeat task if enabled (sends "isready" to the idle engine)
 10. Start bidirectional proxy:
     ├── process_client_commands(): client → engine
     │   (with setoption override logic)
@@ -235,9 +235,16 @@ Example with config:
 - On reconnect within keepalive window: reattaches to warm engine (preserves hash tables)
 - On keepalive expiry: terminates engine process and cleans up
 
-**Inactivity timeout**:
-- Server monitors last activity time
-- After `inactivity_timeout` seconds (default: 900), server closes connection
+**Inactivity timeout**
+
+- The server measures elapsed time since client input or engine output using a
+  monotonic clock. A running search suspends idle checks and heartbeats.
+- With `0 < heartbeat_time <= inactivity_timeout`, a player can pause between
+  moves while the engine answers `isready`. The server consumes its own
+  `readyok` replies. At expiry it allows one heartbeat interval, capped at one
+  second, for overdue work before closing a still-idle connection.
+- See the [timeout settings](../../chess-uci-server/docs/configuration.md#timeouts)
+  for defaults and how to disable either timer.
 
 **Error conditions**:
 - Engine process crashes → Server logs error, closes client connection

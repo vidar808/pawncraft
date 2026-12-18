@@ -115,7 +115,14 @@ Avoid `"enable_auto_trust": true` / `"enable_trusted_sources": false` on any ser
 
 - Check `info_throttle_ms` isn't set too high
 - Verify engine resource settings (`Threads`, `Hash` in `custom_variables`)
-- The `inactivity_timeout` may be too short — increase it in config
+
+### Disconnected while thinking
+
+If you see “without activity” between moves, check the [timeout settings](configuration.md#timeouts).
+With idle checks enabled, use a positive `heartbeat_time` shorter than
+`inactivity_timeout` (defaults are 300 and 900 seconds). Check that the idle
+engine answers `isready` with `readyok`. A running search is exempt from idle
+checks. If the connection drops during a search, check the engine and network logs.
 
 ### "Engine already in use"
 
