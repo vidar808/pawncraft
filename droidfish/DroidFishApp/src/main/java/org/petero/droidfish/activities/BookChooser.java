@@ -118,6 +118,7 @@ public final class BookChooser {
                 android.R.layout.select_dialog_singlechoice, labels) {
             @Override public View getView(int position, View convertView, ViewGroup parent) {
                 TextView row = (TextView) super.getView(position, convertView, parent);
+                row.setBackgroundResource(R.drawable.menu_row_focus);
                 row.setSingleLine(false);
                 row.setEllipsize(null);
                 return row;
