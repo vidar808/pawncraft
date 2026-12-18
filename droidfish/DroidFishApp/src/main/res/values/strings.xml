@@ -460,6 +460,10 @@ If you are running on battery power, it is recommended that you change settings 
     <string name="pair_code_wrong">The code is not right. Check it and try again. After 5 wrong tries the server has to show a new code.</string>
     <string name="pair_code_unsupported">This server cannot pair by code. Update the server on the computer, or scan its QR code.</string>
     <string name="pair_code_try_again">Try again</string>
+    <string name="conn_reconnecting">Reconnecting (%1$d of %2$d)…</string>
+    <string name="conn_stopped">Couldn’t reconnect</string>
+    <string name="conn_resume_game">Resume game</string>
+    <string name="conn_test_game">Test connection</string>
     <string name="conn_lost">The connection to the chess server was lost.</string>
     <string name="engine_recovery_gave_up">The engine was lost several times in a row, so automatic recovery has stopped. Start the search again when the engine or connection is available.</string>
     <string name="conn_play_no_answer">The chess server did not answer.</string>

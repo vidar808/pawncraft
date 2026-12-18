@@ -222,13 +222,22 @@ Example with config:
 - If `session_keepalive_timeout > 0`: engine stays warm for reconnection
 - If keepalive is 0 or expires: engine process is terminated
 
-**Connection retries (DroidFish)**:
-- The initial connection is retried with exponential backoff
-- Up to 5 attempts, delays from 1s to 30s
-- If the engine is lost mid-search (connection drop or engine crash), DroidFish
-  restarts the search automatically (after 1 s, 2 s, 4 s; at most 3 times per
-  2 minutes). The new search reconnects and resends the full move history, the
-  saved engine options and the current clock times
+**Connection retries in DroidFish**
+
+- When opening a route, the network adapter can make up to five attempts for
+  temporary failures. It backs off between attempts. An explicit refusal such
+  as a rejected login needs the player's attention.
+- During an interrupted search, the board shows the reconnect attempt beside
+  the turn. The controller waits 1, 2 and 4 seconds, with at most three
+  automatic restarts in two minutes. A canceled retry uses no attempt.
+- The game clock continues during reconnection. The app sends the position
+  and move history, saved engine options and current clock times. A network
+  engine must answer the readiness check before normal status returns.
+- If automatic attempts run out, select **Test connection** beside the turn.
+  After the server answers, choose **Resume game**. Changing the game or mode
+  cancels a pending retry.
+- If the engine was idle during the human turn, the game remains on the
+  board. The next move can start a fresh connection.
 
 **SessionManager (server-side)**:
 - Keeps engine subprocess alive after TCP disconnect
@@ -242,7 +251,7 @@ Example with config:
 **Error conditions**:
 - Engine process crashes → Server logs error, closes client connection
 - Network interruption → Both sides detect broken pipe, clean up
-- DroidFish reports "Engine terminated" to user, attempts reconnection
+- The board shows recovery progress for an interrupted network search.
 
 ---
 

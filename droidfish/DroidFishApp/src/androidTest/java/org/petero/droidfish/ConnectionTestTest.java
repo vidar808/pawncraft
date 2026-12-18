@@ -4,6 +4,8 @@ import android.app.Activity;
 import android.app.Instrumentation;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.ActivityInfo;
+import android.content.res.Configuration;
 import android.content.SharedPreferences;
 import android.net.Uri;
 import android.view.View;
@@ -21,11 +23,16 @@ import org.junit.runner.RunWith;
 import org.petero.droidfish.activities.ConnectionTest;
 import org.petero.droidfish.activities.NetworkEngineConfig;
 import org.petero.droidfish.engine.FakeChessServer;
+import org.petero.droidfish.gamelogic.TextIO;
 import org.petero.droidfish.engine.NetworkEngineFiles;
 
 import java.io.File;
 import java.io.FileWriter;
 import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
 import java.util.concurrent.Callable;
 
 import static androidx.test.espresso.Espresso.onView;
@@ -46,7 +53,7 @@ public class ConnectionTestTest {
     private Instrumentation instrumentation;
     private Context context;
     private SharedPreferences preferences;
-    private Object previousEngine, previousMode;
+    private Map<String, ?> previous;
     private FakeChessServer server;
     private File profile;
     private Activity activity;
@@ -55,8 +62,7 @@ public class ConnectionTestTest {
         instrumentation = InstrumentationRegistry.getInstrumentation();
         context = instrumentation.getTargetContext();
         preferences = PreferenceManager.getDefaultSharedPreferences(context);
-        previousEngine = preferences.getAll().get("engine");
-        previousMode = preferences.getAll().get("gameMode");
+        previous = preferences.getAll();
         preferences.edit().putString("engine", "stockfish").putBoolean("guideShowOnStart", false)
                 .putString("gameMode", Integer.toString(GameMode.TWO_PLAYERS)).commit();
         server = new FakeChessServer();
@@ -68,9 +74,16 @@ public class ConnectionTestTest {
         TestWindows.finishAndWait(instrumentation, activity);
         server.close();
         assertTrue(!profile.exists() || profile.delete());
+        File options = new File(profile.getPath() + ".ini");
+        assertTrue(!options.exists() || options.delete());
         SharedPreferences.Editor e = preferences.edit();
-        if (previousEngine instanceof String) e.putString("engine", (String)previousEngine); else e.remove("engine");
-        if (previousMode instanceof String) e.putString("gameMode", (String)previousMode); else e.remove("gameMode");
+        for (String key : new String[]{"engine", "gameMode", "guideShowOnStart", "bookFile",
+                                       "ponderMode", "lichessExplorerEnabled", "gameState"}) {
+            Object old = previous.get(key);
+            if (old instanceof String) e.putString(key, (String)old);
+            else if (old instanceof Boolean) e.putBoolean(key, (Boolean)old);
+            else if (old == null) e.remove(key);
+        }
         e.commit();
     }
 
@@ -335,5 +348,161 @@ public class ConnectionTestTest {
                     return true;
             return false;
         });
+    }
+
+    private DroidFish timedGame(int drops) throws Exception {
+        writeProfile("secret", "");
+        server.dropSearches = drops;
+        server.reply = "g8f6";
+        try (FileWriter out = new FileWriter(profile.getPath() + ".ini")) {
+            out.write("Style=42\n");
+        }
+        preferences.edit().putString("engine", profile.getPath())
+                .putString("bookFile", "nobook:").putBoolean("ponderMode", false)
+                .putBoolean("lichessExplorerEnabled", false).remove("gameState")
+                .putString("gameMode", Integer.toString(GameMode.PLAYER_WHITE)).commit();
+        DroidFish app = startApp();
+        instrumentation.runOnMainSync(() -> {
+            try { app.ctrl.setFENOrPGN(TextIO.startPosFEN, false); }
+            catch (Exception e) { throw new AssertionError(e); }
+        });
+        return app;
+    }
+
+    private void play(DroidFish app, String uci) {
+        instrumentation.runOnMainSync(() -> app.ctrl.makeHumanMove(TextIO.UCIstringToMove(uci), false));
+    }
+
+    private List<String> commands(String prefix) {
+        List<String> lines = new ArrayList<>();
+        for (String line : server.received.toArray(new String[0]))
+            if (line != null && line.startsWith(prefix))
+                lines.add(line);
+        return lines;
+    }
+
+    private String turn(DroidFish app) {
+        String[] text = new String[1];
+        instrumentation.runOnMainSync(() ->
+                text[0] = ((TextView)app.findViewById(R.id.status)).getText().toString());
+        return text[0];
+    }
+
+    private void awaitRetry(DroidFish app) throws Exception {
+        String expected = app.getString(R.string.conn_reconnecting, 1, 3);
+        await("first reconnect", 20, () -> turn(app).contains(expected));
+        assertFalse(turn(app).contains(app.getString(R.string.thinking)));
+    }
+
+    private void awaitReply(DroidFish app, String... moves) throws Exception {
+        List<String> expected = new ArrayList<>();
+        expected.add(TextIO.startPosFEN);
+        expected.addAll(Arrays.asList(moves));
+        await("one reply on the original line", 20, () -> app.ctrl.getExplorerLine().equals(expected));
+        await("normal turn restored", 5, () -> turn(app).endsWith(app.getString(R.string.whites_move)));
+        // A reply can beat the exit animation. The old message must be gone
+        // well before its normal ten-second timeout.
+        await("old connection message dismissed", 3, () -> {
+            boolean[] gone = new boolean[1];
+            instrumentation.runOnMainSync(() -> gone[0] =
+                    app.findViewById(com.google.android.material.R.id.snackbar_action) == null &&
+                    !app.findViewById(R.id.testEngineConnection).isShown());
+            return gone[0];
+        });
+    }
+
+    @Test public void interruptedTurnResumesFromSamePosition() throws Exception {
+        DroidFish app = timedGame(1);
+        play(app, "g1f3");
+        awaitRetry(app);
+        awaitReply(app, "g1f3", "g8f6");
+        List<String> positions = commands("position ");
+        assertEquals(2, positions.size());
+        assertEquals("position fen " + TextIO.startPosFEN + " moves g1f3", positions.get(0));
+        assertEquals(positions.get(0), positions.get(1));
+        assertEquals(2, commands("setoption name Style value 42").size());
+        List<String> clocks = commands("go wtime ");
+        assertEquals(2, clocks.size());
+        String[] first = clocks.get(0).split(" ");
+        String[] second = clocks.get(1).split(" ");
+        assertEquals("white clock stopped", first[2], second[2]);
+        assertTrue("black clock still running", Integer.parseInt(second[4]) < Integer.parseInt(first[4]));
+    }
+
+    @Test public void disconnectWhileThinkingKeepsPlayersMove() throws Exception {
+        DroidFish app = timedGame(0);
+        play(app, "g1f3");
+        awaitReply(app, "g1f3", "g8f6");
+        server.disconnectPlayers();
+        awaitText(R.string.conn_test_short, 10);
+        assertTrue(turn(app).endsWith(app.getString(R.string.whites_move)));
+        assertEquals(1, commands("go ").size());
+        server.reply = "b8c6";
+        play(app, "b1c3");
+        awaitReply(app, "g1f3", "g8f6", "b1c3", "b8c6");
+        assertTrue(commands("position ").get(1).endsWith(" moves g1f3 g8f6 b1c3"));
+    }
+
+    @Test public void interruptedTurnCanBeResumedAfterLastRetry() throws Exception {
+        DroidFish app = timedGame(4);
+        play(app, "g1f3");
+        await("automatic recovery stopped", 35,
+                () -> turn(app).contains(app.getString(R.string.conn_stopped)));
+        assertEquals(4, commands("go ").size());
+        assertEquals(Arrays.asList(TextIO.startPosFEN, "g1f3"), app.ctrl.getExplorerLine());
+        assertFalse(turn(app).contains(app.getString(R.string.thinking)));
+        onView(withId(R.id.testEngineConnection)).check(matches(isCompletelyDisplayed()));
+        // Re-inflating the board must preserve the action and the interrupted turn.
+        boolean portrait = app.getResources().getConfiguration().orientation == Configuration.ORIENTATION_PORTRAIT;
+        View[] old = new View[1];
+        instrumentation.runOnMainSync(() -> {
+            old[0] = app.findViewById(R.id.testEngineConnection);
+            app.setRequestedOrientation(portrait ? ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+                                                  : ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
+        });
+        // The old window can keep focus until Android rotates its input
+        // surface. A tap during that transition is canceled by the system.
+        await("rotated board", 10, () -> {
+            boolean[] ready = new boolean[1];
+            instrumentation.runOnMainSync(() -> {
+                View root = app.getWindow().getDecorView();
+                ready[0] = !old[0].isAttachedToWindow() && root.hasWindowFocus()
+                        && (portrait ? root.getWidth() > root.getHeight() : root.getHeight() > root.getWidth());
+            });
+            return ready[0];
+        });
+        instrumentation.getUiAutomation().waitForIdle(500, 10000);
+        assertTrue(turn(app).contains(app.getString(R.string.conn_stopped)));
+        onView(withId(R.id.testEngineConnection)).check(matches(isCompletelyDisplayed())).perform(click());
+        awaitText(R.string.conn_ready, 30);
+        onView(withId(R.id.conn_close)).perform(scrollTo())
+                .check(matches(withText(R.string.conn_resume_game))).perform(click());
+        TestWindows.awaitFocus(instrumentation, app);
+        awaitReply(app, "g1f3", "g8f6");
+        assertEquals(5, commands("go wtime ").size());
+    }
+
+    @Test public void refusalDuringRetryKeepsSpecificAdvice() throws Exception {
+        DroidFish app = timedGame(1);
+        play(app, "g1f3");
+        awaitRetry(app);
+        server.token = "changed";
+        awaitText(R.string.conn_login_failed, 15);
+        await("no more automatic retries", 5,
+                () -> turn(app).endsWith(app.getString(R.string.blacks_move)));
+        onView(withText(R.string.conn_test_short)).check(matches(isDisplayed()));
+        assertEquals(1, commands("go ").size());
+        assertEquals(Arrays.asList(TextIO.startPosFEN, "g1f3"), app.ctrl.getExplorerLine());
+    }
+
+    @Test public void changingModeCancelsThePendingRetry() throws Exception {
+        DroidFish app = timedGame(1);
+        play(app, "g1f3");
+        awaitRetry(app);
+        instrumentation.runOnMainSync(() -> app.ctrl.setGameMode(new GameMode(GameMode.TWO_PLAYERS)));
+        SystemClock.sleep(1600); // Beyond the pending one-second retry.
+        assertEquals(1, commands("go ").size());
+        assertTrue(turn(app).endsWith(app.getString(R.string.blacks_move)));
+        assertEquals(Arrays.asList(TextIO.startPosFEN, "g1f3"), app.ctrl.getExplorerLine());
     }
 }

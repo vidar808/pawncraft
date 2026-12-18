@@ -242,6 +242,12 @@ public class DroidComputerPlayer {
     private EngineState engineState = new EngineState();
     private SearchRequest searchRequest = null;
     private Thread engineMonitor;
+    private int engineInstance;
+
+    /** An engine can report an error from its own thread after being replaced. */
+    public synchronized boolean sameEngineInstance(int instance) {
+        return engineInstance == instance;
+    }
 
     /** Constructor. Starts engine process if not already started. */
     public DroidComputerPlayer(SearchListener listener) {
@@ -733,12 +739,13 @@ public class DroidComputerPlayer {
         myAssert(searchRequest != null);
 
         engineName = "Computer";
+        int instance = ++engineInstance;
         uciEngine = UCIEngineBase.getEngine(searchRequest.engine,
                                             engineOptions,
                 errMsg -> {
                     if (errMsg == null)
                         errMsg = "";
-                    listener.reportEngineError(errMsg);
+                    listener.reportEngineError(instance, errMsg);
                 });
         uciEngine.initialize();
 
@@ -815,8 +822,8 @@ public class DroidComputerPlayer {
             shutdownEngine();
         }
         // Outside the lock: the listener may post work that takes the controller lock.
-        if (lostId >= 0 && !forGood)
-            listener.notifyEngineLost(lostId);
+        if (lostId >= 0)
+            listener.notifyEngineLost(lostId, uci instanceof NetworkEngine, !forGood);
     }
 
     /** Process one line of data from the engine. */
@@ -847,8 +854,12 @@ public class DroidComputerPlayer {
         }
         case WAIT_READY: {
             if ("readyok".equals(s)) {
+                SearchRequest ready = searchRequest;
                 engineState.setState(MainState.IDLE);
                 handleIdleState();
+                if (ready != null && uci instanceof NetworkEngine && uci == uciEngine &&
+                        engineState.state != MainState.WAIT_READY)
+                    listener.notifyNetworkEngineReady(ready.searchId);
             }
             break;
         }

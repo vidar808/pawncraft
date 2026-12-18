@@ -177,6 +177,7 @@ public class DroidFish extends AppCompatActivity
     private boolean discardVariations;
 
     private TextView status;
+    private GameStatus boardStatus;
     private MoveListView moveList;
     private View thinkingScroll;
     private TextView thinking;
@@ -849,7 +850,6 @@ public class DroidFish extends AppCompatActivity
         ChessBoardPlay oldCB = cb;
         ChessBoardPlay.Focus focus = oldCB.saveFocus();
         MoveListView.Focus historyFocus = moveList.saveFocus();
-        String statusStr = status.getText().toString();
         initUI();
         readPrefs(true);
         cb.setPosition(oldCB.pos);
@@ -862,7 +862,8 @@ public class DroidFish extends AppCompatActivity
         setSelection(oldCB.selectedSquare);
         cb.userSelectedSquare = oldCB.userSelectedSquare;
         cb.restoreFocus(focus);
-        setStatusString(statusStr);
+        if (boardStatus != null)
+            setStatus(boardStatus);
         moveListUpdated();
         moveList.restoreFocus(historyFocus);
         updateThinkingInfo();
@@ -913,6 +914,8 @@ public class DroidFish extends AppCompatActivity
         summaryTitleText = findViewById(R.id.title_text_summary);
 
         status = findViewById(R.id.status);
+        findViewById(R.id.testEngineConnection).setOnClickListener(v ->
+                testConnection(ctrl.getEngine(), false));
         moveList = findViewById(R.id.moveList);
         thinkingScroll = findViewById(R.id.scrollViewBot);
         thinking = findViewById(R.id.thinking);
@@ -1796,7 +1799,9 @@ public class DroidFish extends AppCompatActivity
     private void testConnection(String engine, boolean paired) {
         startActivityForResult(new Intent(this, ConnectionTest.class)
                 .putExtra(ConnectionTest.EXTRA_ENGINE, engine)
-                .putExtra(ConnectionTest.EXTRA_PAIRED, paired), RESULT_CONNECTION_TEST);
+                .putExtra(ConnectionTest.EXTRA_PAIRED, paired)
+                .putExtra(ConnectionTest.EXTRA_RESUME, !paired && engine.equals(ctrl.getEngine())),
+                RESULT_CONNECTION_TEST);
     }
 
     /** Set new game mode. */
@@ -1894,6 +1899,13 @@ public class DroidFish extends AppCompatActivity
 
     @Override
     public void setStatus(GameStatus s) {
+        boolean recovering = s.reconnectAttempt > 0 || s.reconnectStopped;
+        boolean wasRecovering = boardStatus != null &&
+                (boardStatus.reconnectAttempt > 0 || boardStatus.reconnectStopped);
+        boardStatus = s;
+        status.setAccessibilityLiveRegion(recovering || wasRecovering
+                ? View.ACCESSIBILITY_LIVE_REGION_POLITE : View.ACCESSIBILITY_LIVE_REGION_NONE);
+        findViewById(R.id.testEngineConnection).setVisibility(s.reconnectStopped ? View.VISIBLE : View.GONE);
         String str;
         switch (s.state) {
         case ALIVE:
@@ -1902,6 +1914,10 @@ public class DroidFish extends AppCompatActivity
                 str += ". " + getString(R.string.whites_move);
             else
                 str += "... " + getString(R.string.blacks_move);
+            if (s.reconnectAttempt > 0)
+                str += " · " + getString(R.string.conn_reconnecting, s.reconnectAttempt, s.reconnectLimit);
+            if (s.reconnectStopped)
+                str += " · " + getString(R.string.conn_stopped);
             if (s.ponder) str += " (" + getString(R.string.ponder) + ")";
             if (s.thinking) str += " (" + getString(R.string.thinking) + ")";
             if (s.analyzing) str += " (" + getString(R.string.analyzing) + ")";
@@ -1943,11 +1959,8 @@ public class DroidFish extends AppCompatActivity
         default:
             throw new RuntimeException();
         }
-        setStatusString(str);
-    }
-
-    private void setStatusString(String str) {
-        status.setText(str);
+        if (!str.contentEquals(status.getText()))
+            status.setText(str);
     }
 
     @Override
@@ -3999,6 +4012,8 @@ public class DroidFish extends AppCompatActivity
 
     @Override
     public void reportEngineName(String engine) {
+        if (boardStatus != null && boardStatus.reconnectAttempt > 0)
+            return; // Reopening the same engine does not need another name toast.
         if (gameMode != null && gameMode.playerWhite() && gameMode.playerBlack() && !gameMode.analysisMode())
             return;
         String msg = String.format(Locale.US, "%s: %s",
@@ -4033,6 +4048,15 @@ public class DroidFish extends AppCompatActivity
         String msg = String.format(Locale.US, "%s: %s",
                                    getString(R.string.engine_error), errMsg);
         DroidFishApp.toast(msg, Toast.LENGTH_LONG);
+    }
+
+    @Override
+    public void clearEngineError() {
+        if (networkError != null) {
+            networkError.dismiss();
+            networkError = null;
+            networkErrorText = null;
+        }
     }
 
     @Override

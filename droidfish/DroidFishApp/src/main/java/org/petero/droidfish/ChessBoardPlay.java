@@ -111,8 +111,9 @@ public class ChessBoardPlay extends AccessibleChessBoard {
             return;
         int wrap = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED);
         toolbar.measure(widthSpec, wrap);
-        status.measure(widthSpec, wrap);
-        int statusHeight = Math.max(status.getMeasuredHeight(), 2 * status.getLineHeight()
+        View turnRow = parent.findViewById(R.id.turnRow);
+        turnRow.measure(widthSpec, wrap);
+        int statusHeight = Math.max(turnRow.getMeasuredHeight(), 2 * status.getLineHeight()
                 + status.getCompoundPaddingTop() + status.getCompoundPaddingBottom());
         int available = MeasureSpec.getSize(heightSpec) - toolbar.getMeasuredHeight()
                 - statusHeight - 2 * moves.getLineHeight() - evalBarSpace(false);

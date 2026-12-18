@@ -275,6 +275,8 @@
       "inputs": [
         "droidfish/*.gradle",
         "droidfish/DroidFishApp/*.gradle",
+        "droidfish/DroidFishApp/src/sharedTest/java/**/*.java",
+        "droidfish/DroidFishApp/src/sharedTest/resources/*.p12",
         "droidfish/DroidFishApp/src/main/java/**/*.java",
         "droidfish/DroidFishApp/src/main/res/**/*.xml",
         "droidfish/DroidFishApp/src/androidTest/**/*.java",
@@ -352,6 +354,8 @@
         "qa/conftest.py",
         "qa/android/capability_support.py",
         "qa/android/test_capability_connections.py",
+        "droidfish/DroidFishApp/src/sharedTest/java/**/*.java",
+        "droidfish/DroidFishApp/src/sharedTest/resources/*.p12",
         "droidfish/DroidFishApp/src/main/java/**/*.java",
         "droidfish/DroidFishApp/src/main/res/**/*.xml",
         "droidfish/DroidFishApp/src/androidTest/**/*.java"
@@ -452,6 +456,8 @@
         "qa/android/test_capability_jvm.py",
         "qa/android/capability_support.py",
         "droidfish/DroidFishApp/src/test/**/*.java",
+        "droidfish/DroidFishApp/src/sharedTest/java/**/*.java",
+        "droidfish/DroidFishApp/src/sharedTest/resources/*.p12",
         "droidfish/DroidFishApp/src/main/java/**/*.java",
         "qa/conftest.py"
       ],
@@ -680,7 +686,7 @@
       "suites": [
         "android-connections"
       ],
-      "scope": "On-device fixtures exercise the server chooser, certificate prompts, connection recovery, code entry and service discovery. Live networks and physical device pairing remain separate checks."
+      "scope": "On-device fixtures exercise the server chooser, certificate prompts, interrupted turns, retry limits, manual resumption, code entry and service discovery. Live networks and physical device pairing remain separate checks."
     },
     {
       "name": "Local engine binaries and personalities",

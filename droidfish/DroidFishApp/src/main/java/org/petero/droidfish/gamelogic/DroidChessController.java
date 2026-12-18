@@ -166,6 +166,7 @@ public class DroidChessController {
         analysisPaused = paused;
         searchId++;
         updateComputeThreads();
+        updateStatus();
     }
 
     public final synchronized boolean isAnalysisPaused() {
@@ -233,15 +234,55 @@ public class DroidChessController {
 
     /** Automatic search restarts after an engine loss: 3 per 2 minutes,
      *  after 1 s, 2 s and 4 s. */
-    private final RetryBudget engineLossRetries = new RetryBudget(3, 120000, 1000);
+    private static final int MAX_RETRIES = 3;
+    private final RetryBudget engineLossRetries = new RetryBudget(MAX_RETRIES, 120000, 1000);
+    // Recovery belongs to one search. Moving, changing mode or starting a
+    // different game invalidates both the UI and any outstanding retry.
+    private int reconnectId = -1;
+    private int reconnectAttempt;
+
+    private synchronized void engineLost(int id, boolean network, boolean retryable) {
+        if (id != searchId || game == null || computerPlayer == null)
+            return;
+        // A permanent refusal already has a specific explanation and action.
+        if (!retryable) {
+            engineLossRetries.cancel();
+            reconnectId = -1;
+            updateStatus();
+            return;
+        }
+        RetryBudget.Attempt retry = engineLossRetries.schedule(GameClock.now());
+        if (network) {
+            gui.clearEngineError();
+            reconnectId = id;
+            reconnectAttempt = retry == null ? 0 : retry.number;
+            updateStatus();
+        } else if (retry == null) {
+            gui.reportEngineRecoveryFailed();
+        }
+        if (retry != null)
+            gui.runOnUIThreadDelayed(() -> restartSearchAfterEngineLoss(id, retry), retry.delayMs);
+    }
+
+    private synchronized void networkEngineReady(int id) {
+        if (id != searchId || game == null || !engineInitialized())
+            return;
+        engineLossRetries.cancel();
+        gui.clearEngineError();
+        if (id == reconnectId) {
+            reconnectId = -1;
+            updateStatus();
+        }
+    }
 
     /** Re-issue the current search after the engine was lost. The new request
      *  carries the full game history, current clock times and the engine's
      *  saved options, so a restarted or reconnected engine continues the game. */
-    private synchronized void restartSearchAfterEngineLoss(int lostId) {
-        if (game == null || computerPlayer == null || lostId != searchId)
+    private synchronized void restartSearchAfterEngineLoss(int lostId, RetryBudget.Attempt retry) {
+        if (game == null || computerPlayer == null || lostId != searchId ||
+                !engineLossRetries.start(retry, GameClock.now()))
             return; // The user moved on (new move, new game, mode change) meanwhile
-        restartSearch();
+        restartSearch(lostId == reconnectId);
     }
 
     /** Start the current search again, e.g. when a failed engine can be used again. */
@@ -250,8 +291,14 @@ public class DroidChessController {
     }
 
     private void restartSearch() {
+        restartSearch(false);
+    }
+
+    private void restartSearch(boolean reconnecting) {
         if (game != null) {
             abortSearch();
+            if (reconnecting)
+                reconnectId = searchId;
             updateComputeThreads();
             updateGUI();
         }
@@ -1167,25 +1214,30 @@ public class DroidChessController {
         }
 
         @Override
-        public void notifyEngineLost(final int id) {
-            // Engine thread; do not take the controller lock here.
-            long delay = engineLossRetries.nextDelay(GameClock.now());
-            if (delay < 0) {
-                // Too many failures recently: leave it to the user, and say so
-                gui.runOnUIThread(gui::reportEngineRecoveryFailed);
-                return;
-            }
-            gui.runOnUIThreadDelayed(() -> restartSearchAfterEngineLoss(id), delay);
+        public void notifyEngineLost(int id, boolean network, boolean retryable) {
+            // Validate the search on the GUI thread before spending retry budget.
+            gui.runOnUIThread(() -> engineLost(id, network, retryable));
         }
 
         @Override
-        public void reportEngineError(final String errMsg) {
-            gui.runOnUIThread(() -> gui.reportEngineError(errMsg));
+        public void notifyNetworkEngineReady(int id) {
+            gui.runOnUIThread(() -> networkEngineReady(id));
+        }
+
+        @Override
+        public void reportEngineError(int instance, String errMsg) {
+            int id = searchId;
+            gui.runOnUIThread(() -> {
+                if (id == searchId && computerPlayer.sameEngineInstance(instance))
+                    gui.reportEngineError(errMsg);
+            });
         }
     }
 
     /** Discard current search. Return true if GUI update needed. */
     private boolean abortSearch() {
+        engineLossRetries.cancel();
+        gui.clearEngineError();
         ponderMove = null;
         searchId++;
         if (computerPlayer == null)
@@ -1388,15 +1440,20 @@ public class DroidChessController {
         return false;
     }
 
-    private void updateGUI() {
+    private void updateStatus() {
         GUIInterface.GameStatus s = new GUIInterface.GameStatus();
         s.state = game.getGameState();
         if (s.state == GameState.ALIVE) {
             s.moveNr = game.currPos().fullMoveCounter;
             s.white = game.currPos().whiteMove;
             SearchType st = SearchType.NONE;
-            if (computerPlayer != null)
+            if (searchId == reconnectId) {
+                s.reconnectAttempt = reconnectAttempt;
+                s.reconnectLimit = MAX_RETRIES;
+                s.reconnectStopped = reconnectAttempt == 0;
+            } else if (computerPlayer != null) {
                 st = computerPlayer.getSearchType();
+            }
             switch (st) {
             case SEARCH:  s.thinking  = true; break;
             case PONDER:  s.ponder    = true; break;
@@ -1408,6 +1465,10 @@ public class DroidChessController {
                 s.drawInfo = game.getDrawInfo(localPt());
         }
         gui.setStatus(s);
+    }
+
+    private void updateGUI() {
+        updateStatus();
         updateMoveList();
 
         StringBuilder sb = new StringBuilder();

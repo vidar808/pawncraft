@@ -17,6 +17,9 @@ GROUPS = {
     "recovery": {"ConnectionTestTest": [
         "importedConnectionIsTestedThenUsed", "pairedEngineIsNotUsedUnlessChosen",
         "repeatedFailureKeepsItsMessage", "failedGameLeadsToTheTestAndResumes",
+        "interruptedTurnResumesFromSamePosition", "disconnectWhileThinkingKeepsPlayersMove",
+        "interruptedTurnCanBeResumedAfterLastRetry", "refusalDuringRetryKeepsSpecificAdvice",
+        "changingModeCancelsThePendingRetry",
     ]},
     "pairing": {"PairByCodeTest": [
         "codeLeadsFromTheBoardToAnEngineThatPlays", "wrongCodeCanBeCorrected", "codeNeedsSixDigits",

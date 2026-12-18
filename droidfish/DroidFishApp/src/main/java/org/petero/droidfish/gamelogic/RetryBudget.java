@@ -34,15 +34,36 @@ final class RetryBudget {
         this.baseDelayMs = baseDelayMs;
     }
 
-    /** Record a retry at time now (monotonic ms) and return the delay before
-     *  it should run, or -1 if the budget for the current window is used up. */
-    synchronized long nextDelay(long now) {
+    static final class Attempt {
+        final int number;
+        final long delayMs;
+
+        private Attempt(int number, long delayMs) {
+            this.number = number;
+            this.delayMs = delayMs;
+        }
+    }
+
+    private Attempt pending;
+
+    /** Only a retry that actually starts counts against the rolling limit. */
+    synchronized Attempt schedule(long now) {
         while (!recent.isEmpty() && now - recent.peekFirst() > windowMs)
             recent.pollFirst();
         int n = recent.size();
-        if (n >= maxRetries)
-            return -1;
+        pending = n < maxRetries ? new Attempt(n + 1, baseDelayMs << n) : null;
+        return pending;
+    }
+
+    synchronized boolean start(Attempt attempt, long now) {
+        if (attempt == null || attempt != pending)
+            return false;
+        pending = null;
         recent.addLast(now);
-        return baseDelayMs << n;
+        return true;
+    }
+
+    synchronized void cancel() {
+        pending = null;
     }
 }
