@@ -2,15 +2,16 @@ package org.petero.droidfish;
 
 import android.app.Activity;
 import android.app.Instrumentation;
+import android.app.UiAutomation;
 import android.content.Context;
 import android.content.Intent;
-import android.content.pm.ActivityInfo;
 import android.content.res.Configuration;
 import android.content.SharedPreferences;
 import android.net.Uri;
 import android.view.View;
 import android.os.SystemClock;
 import android.preference.PreferenceManager;
+import android.provider.Settings;
 import android.widget.TextView;
 
 import androidx.test.platform.app.InstrumentationRegistry;
@@ -443,13 +444,6 @@ public class ConnectionTestTest {
         assertTrue(commands("position ").get(1).endsWith(" moves g1f3 g8f6 b1c3"));
     }
 
-    // The test rotates only the board activity. Opening the connection test
-    // and going Back can each rotate the display again. During the transition
-    // Espresso can see the new button before Android can route a tap to it.
-    private void awaitRecoveryWindow() throws java.util.concurrent.TimeoutException {
-        instrumentation.getUiAutomation().waitForIdle(600, 10000);
-    }
-
     @Test public void interruptedTurnCanBeResumedAfterLastRetry() throws Exception {
         DroidFish app = timedGame(4);
         play(app, "g1f3");
@@ -459,40 +453,51 @@ public class ConnectionTestTest {
         assertEquals(Arrays.asList(TextIO.startPosFEN, "g1f3"), app.ctrl.getExplorerLine());
         assertFalse(turn(app).contains(app.getString(R.string.thinking)));
         onView(withId(R.id.testEngineConnection)).check(matches(isCompletelyDisplayed()));
-        // Re-inflating the board must preserve the action and the interrupted turn.
+        // Rotate the display as a player would. Rotating just the board
+        // forces the connection test and Back to rotate the screen again,
+        // even while Espresso sees the new buttons as ready to tap.
+        UiAutomation ui = instrumentation.getUiAutomation();
+        int rotation = app.getWindowManager().getDefaultDisplay().getRotation();
+        boolean autoRotate = Settings.System.getInt(context.getContentResolver(),
+                Settings.System.ACCELEROMETER_ROTATION, 0) != 0;
+        try {
+            resumeOnRotatedBoard(app, ui, rotation);
+        } finally {
+            assertTrue(ui.setRotation(autoRotate ? UiAutomation.ROTATION_UNFREEZE : rotation));
+        }
+    }
+
+    private void resumeOnRotatedBoard(DroidFish app, UiAutomation ui, int rotation) throws Exception {
         boolean portrait = app.getResources().getConfiguration().orientation == Configuration.ORIENTATION_PORTRAIT;
         View[] old = new View[1];
-        instrumentation.runOnMainSync(() -> {
-            old[0] = app.findViewById(R.id.testEngineConnection);
-            app.setRequestedOrientation(portrait ? ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
-                                                  : ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
-        });
+        instrumentation.runOnMainSync(() -> old[0] = app.findViewById(R.id.testEngineConnection));
+        // Surface rotation constants 0/1 and 2/3 are quarter-turn pairs.
+        int target = rotation ^ 1;
+        assertTrue(ui.setRotation(target));
         // The old window can keep focus until Android rotates its input
         // surface. A tap during that transition is canceled by the system.
         await("rotated board", 10, () -> {
             boolean[] ready = new boolean[1];
             instrumentation.runOnMainSync(() -> {
                 View root = app.getWindow().getDecorView();
-                ready[0] = !old[0].isAttachedToWindow() && root.hasWindowFocus()
+                ready[0] = app.getWindowManager().getDefaultDisplay().getRotation() == target
+                        && !old[0].isAttachedToWindow() && root.hasWindowFocus()
                         && (portrait ? root.getWidth() > root.getHeight() : root.getHeight() > root.getWidth());
             });
             return ready[0];
         });
-        awaitRecoveryWindow();
+        ui.waitForIdle(600, 10000);
         assertTrue(turn(app).contains(app.getString(R.string.conn_stopped)));
         onView(withId(R.id.testEngineConnection)).check(matches(isCompletelyDisplayed())).perform(click());
         awaitText(R.string.conn_ready, 30);
-        awaitRecoveryWindow();
         // A successful test offers to resume. Back must leave that choice open.
         androidx.test.espresso.Espresso.pressBack();
         TestWindows.awaitFocus(instrumentation, app);
-        awaitRecoveryWindow();
         assertTrue("Back must leave the turn interrupted",
                 turn(app).contains(app.getString(R.string.conn_stopped)));
         assertEquals(4, commands("go ").size());
         onView(withId(R.id.testEngineConnection)).check(matches(isCompletelyDisplayed())).perform(click());
         awaitText(R.string.conn_ready, 30);
-        awaitRecoveryWindow();
         onView(withId(R.id.conn_close)).perform(scrollTo())
                 .check(matches(withText(R.string.conn_resume_game))).perform(click());
         TestWindows.awaitFocus(instrumentation, app);
