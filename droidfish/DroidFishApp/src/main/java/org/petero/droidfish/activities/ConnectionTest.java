@@ -124,7 +124,6 @@ public class ConnectionTest extends AppCompatActivity {
             finish();
         });
         close = findViewById(R.id.conn_close);
-        close.setOnClickListener(v -> finish());
         again.setOnClickListener(v -> startTest());
         startTest();
     }
@@ -144,6 +143,7 @@ public class ConnectionTest extends AppCompatActivity {
         // Closing a new test before it finishes must not reuse an earlier success.
         setResult(RESULT_CANCELED, result());
         close.setText(R.string.conn_close);
+        close.setOnClickListener(v -> finish());
         results.clear();
         engineResult = null;
         PhoneNetwork phone = PhoneNetwork.current();
@@ -219,9 +219,16 @@ public class ConnectionTest extends AppCompatActivity {
             again.setEnabled(true);
         }
         if (ready) {
-            setResult(RESULT_OK, result());
-            if (getIntent().getBooleanExtra(EXTRA_RESUME, false))
+            if (getIntent().getBooleanExtra(EXTRA_RESUME, false)) {
+                // Back returns to the interrupted turn without starting a search.
                 close.setText(R.string.conn_resume_game);
+                close.setOnClickListener(v -> {
+                    setResult(RESULT_OK, result());
+                    finish();
+                });
+            } else {
+                setResult(RESULT_OK, result());
+            }
             summary.setText(R.string.conn_ready);
             summary.setTextColor(GOOD);
             show(detail, getString(R.string.conn_ready_detail, engineResult.name));

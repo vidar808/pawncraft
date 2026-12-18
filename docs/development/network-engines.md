@@ -234,8 +234,9 @@ Example with config:
   and move history, saved engine options and current clock times. A network
   engine must answer the readiness check before normal status returns.
 - If automatic attempts run out, select **Test connection** beside the turn.
-  After the server answers, choose **Resume game**. Changing the game or mode
-  cancels a pending retry.
+  Once the server answers, choose **Resume game** to restart the search.
+  **Back** returns to the interrupted turn. Changing the game or mode cancels
+  a pending retry.
 - If the engine was idle during the human turn, the game remains on the
   board. The next move can start a fresh connection.
 

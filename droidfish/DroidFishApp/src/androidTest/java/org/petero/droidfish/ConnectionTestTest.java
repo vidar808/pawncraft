@@ -475,6 +475,14 @@ public class ConnectionTestTest {
         assertTrue(turn(app).contains(app.getString(R.string.conn_stopped)));
         onView(withId(R.id.testEngineConnection)).check(matches(isCompletelyDisplayed())).perform(click());
         awaitText(R.string.conn_ready, 30);
+        // A successful test offers to resume. Back must leave that choice open.
+        androidx.test.espresso.Espresso.pressBack();
+        TestWindows.awaitFocus(instrumentation, app);
+        assertTrue("Back must leave the turn interrupted",
+                turn(app).contains(app.getString(R.string.conn_stopped)));
+        assertEquals(4, commands("go ").size());
+        onView(withId(R.id.testEngineConnection)).check(matches(isCompletelyDisplayed())).perform(click());
+        awaitText(R.string.conn_ready, 30);
         onView(withId(R.id.conn_close)).perform(scrollTo())
                 .check(matches(withText(R.string.conn_resume_game))).perform(click());
         TestWindows.awaitFocus(instrumentation, app);

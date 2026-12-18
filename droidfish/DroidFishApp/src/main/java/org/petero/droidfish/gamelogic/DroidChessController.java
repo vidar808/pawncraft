@@ -256,10 +256,11 @@ public class DroidChessController {
             gui.clearEngineError();
             reconnectId = id;
             reconnectAttempt = retry == null ? 0 : retry.number;
-            updateStatus();
         } else if (retry == null) {
             gui.reportEngineRecoveryFailed();
         }
+        // A stopped local engine is no longer thinking or analyzing either.
+        updateStatus();
         if (retry != null)
             gui.runOnUIThreadDelayed(() -> restartSearchAfterEngineLoss(id, retry), retry.delayMs);
     }
