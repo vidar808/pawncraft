@@ -228,13 +228,16 @@ Example with config:
   temporary failures. It backs off between attempts. An explicit refusal such
   as a rejected login needs the player's attention.
 - During engine play or analysis, **Checking connection…** appears beside
-  the turn if a liveness check goes unanswered for two seconds. The board
-  returns to normal when traffic resumes. Asking the engine to move now
-  keeps the check visible until it answers or the connection times out.
-  The clock keeps running in timed games.
+  the turn if a liveness check goes unanswered for two seconds. The turn
+  and connection messages can wrap below the toolbar without moving its buttons.
   The app normally sends a PING after 15 seconds of silence and allows
   another 30 seconds for a reply. With older servers it only shows the
   message for engines that have answered an in-search `isready` probe.
+- **Force Computer Move** shows **Move requested…** while the engine finishes
+  its current search. Repeating the action sends no further stop commands.
+  A connection check takes priority. If contact returns while the same move
+  is pending, the request appears again. The clock keeps running in timed
+  games. A new search starts without the old request.
 - During an interrupted search, the board shows the reconnect attempt beside
   the turn. The controller waits 1, 2 and 4 seconds, with at most three
   automatic restarts in two minutes. A canceled retry uses no attempt.
@@ -242,6 +245,7 @@ Example with config:
   and move history, saved engine options and current clock times. A network
   engine must answer the readiness check before normal status returns.
 - If automatic attempts run out, select **Test connection** beside the turn.
+  The button reads **Test** when the full label would wrap.
   Once the server answers, choose **Resume game** to restart the search.
   **Back** returns to the interrupted turn. Changing the game or mode cancels
   a pending retry.

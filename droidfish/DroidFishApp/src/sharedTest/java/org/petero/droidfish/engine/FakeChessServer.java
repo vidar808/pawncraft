@@ -50,6 +50,10 @@ public final class FakeChessServer implements AutoCloseable {
     public volatile int searchProbes;
     private volatile Socket heldSearch;
 
+    public boolean hasHeldSearch() {
+        return heldSearch != null;
+    }
+
     public void sendToHeldSearch(String line) throws IOException {
         send(heldSearch, line);
     }

@@ -914,8 +914,14 @@ public class DroidFish extends AppCompatActivity
         summaryTitleText = findViewById(R.id.title_text_summary);
 
         status = findViewById(R.id.status);
-        findViewById(R.id.testEngineConnection).setOnClickListener(v ->
-                testConnection(ctrl.getEngine(), false));
+        TextView test = findViewById(R.id.testEngineConnection);
+        // Keep the action on one line at large text sizes. Retain its full spoken name.
+        int labelWidth = test.getMaxWidth() - test.getCompoundPaddingLeft() - test.getCompoundPaddingRight();
+        if (test.getPaint().measureText(test.getText().toString()) > labelWidth) {
+            test.setContentDescription(test.getText());
+            test.setText(R.string.conn_test_short);
+        }
+        test.setOnClickListener(v -> testConnection(ctrl.getEngine(), false));
         moveList = findViewById(R.id.moveList);
         thinkingScroll = findViewById(R.id.scrollViewBot);
         thinking = findViewById(R.id.thinking);
@@ -1899,8 +1905,8 @@ public class DroidFish extends AppCompatActivity
 
     @Override
     public void setStatus(GameStatus s) {
-        boolean announce = s.hasConnectionStatus() ||
-                (boardStatus != null && boardStatus.hasConnectionStatus());
+        boolean announce = s.hasEngineNotice() ||
+                (boardStatus != null && boardStatus.hasEngineNotice());
         boardStatus = s;
         status.setAccessibilityLiveRegion(announce
                 ? View.ACCESSIBILITY_LIVE_REGION_POLITE : View.ACCESSIBILITY_LIVE_REGION_NONE);
@@ -1913,6 +1919,8 @@ public class DroidFish extends AppCompatActivity
                 str += ". " + getString(R.string.whites_move);
             else
                 str += "... " + getString(R.string.blacks_move);
+            if (s.moveRequested)
+                str += " · " + getString(R.string.move_requested);
             if (s.checkingConnection)
                 str += " · " + getString(R.string.conn_checking);
             if (s.reconnectAttempt > 0)

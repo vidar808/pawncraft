@@ -233,6 +233,7 @@ If you are running on battery power, it is recommended that you change settings 
     <string name="blacks_move">Black\'s move</string>
     <string name="ponder">ponder</string>
     <string name="thinking">thinking</string>
+    <string name="move_requested">Move requested…</string>
     <string name="analyzing">analyzing</string>
     <string name="white_mate">Game over, white mates!</string>
     <string name="black_mate">Game over, black mates!</string>

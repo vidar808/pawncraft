@@ -19,7 +19,9 @@ GROUPS = {
         "repeatedFailureKeepsItsMessage", "failedGameLeadsToTheTestAndResumes",
         "interruptedTurnResumesFromSamePosition", "disconnectWhileThinkingKeepsPlayersMove",
         "interruptedTurnCanBeResumedAfterLastRetry", "refusalDuringRetryKeepsSpecificAdvice",
-        "changingModeCancelsThePendingRetry",
+        "changingModeCancelsThePendingRetry", "forceMoveOnceUntilReplyAcrossRotation",
+        "forceMoveWaitsForPonderHit",
+        "replacingForcedSearchIgnoresItsReply", "droppedForcedSearchReturnsToNormalPlay",
     ]},
     "silence": {"ConnectionTestTest": [
         "silentSocketChecksBeforeRetrying", "latePongRestoresSameSearch",

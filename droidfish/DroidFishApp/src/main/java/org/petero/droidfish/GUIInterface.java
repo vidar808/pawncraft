@@ -43,12 +43,13 @@ public interface GUIInterface {
         public boolean ponder = false;
         public boolean thinking = false;
         public boolean analyzing = false;
+        public boolean moveRequested;
         public boolean checkingConnection;
         public int reconnectAttempt, reconnectLimit;
         public boolean reconnectStopped;
 
-        boolean hasConnectionStatus() {
-            return checkingConnection || reconnectAttempt > 0 || reconnectStopped;
+        boolean hasEngineNotice() {
+            return moveRequested || checkingConnection || reconnectAttempt > 0 || reconnectStopped;
         }
     }
 

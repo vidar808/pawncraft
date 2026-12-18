@@ -7,6 +7,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.res.Configuration;
 import android.content.SharedPreferences;
+import android.graphics.Rect;
 import android.net.Uri;
 import android.view.View;
 import android.os.SystemClock;
@@ -26,6 +27,7 @@ import org.petero.droidfish.activities.NetworkEngineConfig;
 import org.petero.droidfish.engine.FakeChessServer;
 import org.petero.droidfish.gamelogic.TextIO;
 import org.petero.droidfish.engine.NetworkEngineFiles;
+import org.petero.droidfish.view.MoveListView;
 
 import java.io.File;
 import java.io.FileWriter;
@@ -352,6 +354,10 @@ public class ConnectionTestTest {
     }
 
     private DroidFish timedGame(int drops) throws Exception {
+        return timedGame(drops, false);
+    }
+
+    private DroidFish timedGame(int drops, boolean ponder) throws Exception {
         writeProfile("secret", "");
         server.dropSearches = drops;
         server.reply = "g8f6";
@@ -359,7 +365,7 @@ public class ConnectionTestTest {
             out.write("Style=42\n");
         }
         preferences.edit().putString("engine", profile.getPath())
-                .putString("bookFile", "nobook:").putBoolean("ponderMode", false)
+                .putString("bookFile", "nobook:").putBoolean("ponderMode", ponder)
                 .putBoolean("lichessExplorerEnabled", false).remove("gameState")
                 .putString("gameMode", Integer.toString(GameMode.PLAYER_WHITE)).commit();
         DroidFish app = startApp();
@@ -383,9 +389,13 @@ public class ConnectionTestTest {
     }
 
     private String turn(DroidFish app) {
+        return textOnBoard(app, R.id.status);
+    }
+
+    private String textOnBoard(DroidFish app, int id) {
         String[] text = new String[1];
         instrumentation.runOnMainSync(() ->
-                text[0] = ((TextView)app.findViewById(R.id.status)).getText().toString());
+                text[0] = ((TextView)app.findViewById(id)).getText().toString());
         return text[0];
     }
 
@@ -462,12 +472,139 @@ public class ConnectionTestTest {
 
     @Test public void silentSocketChecksBeforeRetrying() throws Exception {
         DroidFish app = quietSearch(false);
+        List<Rect> before = boardControls(app);
         awaitCheck(app);
+        assertEquals(before, boardControls(app));
         assertTrue(turn(app).contains(app.getString(R.string.blacks_move)));
         await("first reconnect after timeout", 40,
                 () -> turn(app).contains(app.getString(R.string.conn_reconnecting, 1, 3)));
         assertFalse(turn(app).contains(app.getString(R.string.conn_checking)));
+        assertEquals(before, boardControls(app));
         verifyResumedTurn(app, 40000); // The silent wait also costs clock time.
+        assertEquals(before, boardControls(app));
+    }
+
+    private List<Rect> boardControls(DroidFish app) {
+        onView(withId(R.id.status)).check(matches(isCompletelyDisplayed()));
+        List<Rect> bounds = new ArrayList<>();
+        instrumentation.runOnMainSync(() -> {
+            TextView status = app.findViewById(R.id.status);
+            assertTrue("Full turn text must fit", status.getHeight() >= status.getLayout().getHeight()
+                    + status.getCompoundPaddingTop() + status.getCompoundPaddingBottom());
+            TextView test = app.findViewById(R.id.testEngineConnection);
+            if (test.isShown()) {
+                int target = Math.round(48 * app.getResources().getDisplayMetrics().density);
+                assertTrue(test.getWidth() >= target && test.getHeight() >= target);
+                assertEquals(1, test.getLineCount());
+                MoveListView moves = app.findViewById(R.id.moveList);
+                assertTrue("History still visible", app.findViewById(R.id.scrollView).getHeight()
+                        >= moves.getLineHeight());
+                CharSequence label = test.getContentDescription();
+                assertEquals(app.getString(R.string.conn_test_game), label != null ? label : test.getText());
+            }
+            for (int id : new int[]{R.id.chessboard, R.id.quickPlayButton, R.id.flipButton,
+                                    R.id.undoButton, R.id.redoButton}) {
+                View target = app.findViewById(id);
+                Rect rect = new Rect();
+                assertTrue(target.getGlobalVisibleRect(rect));
+                assertEquals(target.getHeight(), rect.height());
+                assertEquals(target.getWidth(), rect.width());
+                bounds.add(rect);
+            }
+        });
+        return bounds;
+    }
+
+    private DroidFish requestHeldMove() throws Exception {
+        server.holdFirstSearch = true;
+        DroidFish app = timedGame(0);
+        instrumentation.runOnMainSync(app.ctrl::stopSearch);
+        assertTrue(turn(app).endsWith(app.getString(R.string.whites_move)));
+        play(app, "g1f3");
+        await("active search", 10, server::hasHeldSearch);
+        assertTrue(commands("stop").isEmpty());
+        List<Rect> before = boardControls(app);
+        instrumentation.runOnMainSync(() -> {
+            UIAction force = app.actionFactory.getAction("forceMove");
+            force.run();
+            force.run();
+        });
+        await("move request reached engine", 5, () -> !commands("stop").isEmpty());
+        assertMoveRequested(app);
+        assertEquals(before, boardControls(app));
+        return app;
+    }
+
+    private void assertMoveRequested(DroidFish app) {
+        String text = turn(app);
+        assertTrue(text, text.contains(app.getString(R.string.move_requested)));
+        assertFalse(text.contains(app.getString(R.string.thinking)));
+        assertFalse(text.contains(app.getString(R.string.conn_checking)));
+        instrumentation.runOnMainSync(() -> assertEquals(View.ACCESSIBILITY_LIVE_REGION_POLITE,
+                app.findViewById(R.id.status).getAccessibilityLiveRegion()));
+    }
+
+    @Test public void forceMoveOnceUntilReplyAcrossRotation() throws Exception {
+        DroidFish app = requestHeldMove();
+        String white = textOnBoard(app, R.id.white_clock);
+        String black = textOnBoard(app, R.id.black_clock);
+        await("computer clock still running", 4, () -> !black.equals(textOnBoard(app, R.id.black_clock)));
+        assertEquals(white, textOnBoard(app, R.id.white_clock));
+        onRotatedBoard(app, () -> {
+            assertMoveRequested(app);
+            List<Rect> before = boardControls(app);
+            server.sendToHeldSearch("bestmove g8f6");
+            awaitReply(app, "g1f3", "g8f6");
+            assertEquals(before, boardControls(app));
+        });
+        assertEquals(1, commands("stop").size());
+        assertEquals(1, commands("go ").size());
+    }
+
+    @Test public void forceMoveWaitsForPonderHit() throws Exception {
+        server.holdFirstSearch = true;
+        DroidFish app = timedGame(0, true);
+        play(app, "g1f3");
+        await("first search", 10, server::hasHeldSearch);
+        server.reply = ""; // Hold the ponder search too, on the same socket.
+        server.sendToHeldSearch("bestmove g8f6 ponder b1c3");
+        await("ponder search", 5, () -> commands("go ").size() == 2);
+        instrumentation.runOnMainSync(app.ctrl::stopSearch);
+        assertTrue(turn(app).contains(app.getString(R.string.ponder)));
+        play(app, "b1c3");
+        await("predicted move played", 5, () -> !commands("ponderhit").isEmpty());
+        assertTrue(commands("stop").isEmpty());
+        instrumentation.runOnMainSync(app.ctrl::stopSearch);
+        await("now allowed to force", 5, () -> commands("stop").size() == 1);
+        assertMoveRequested(app);
+        server.sendToHeldSearch("bestmove b8c6");
+        awaitReply(app, "g1f3", "g8f6", "b1c3", "b8c6");
+    }
+
+    @Test public void replacingForcedSearchIgnoresItsReply() throws Exception {
+        DroidFish app = requestHeldMove();
+        instrumentation.runOnMainSync(() -> app.ctrl.setGameMode(new GameMode(GameMode.TWO_PLAYERS)));
+        assertTrue(turn(app).endsWith(app.getString(R.string.blacks_move)));
+        // The replacement cannot start until the old search returns its bestmove.
+        instrumentation.runOnMainSync(() -> {
+            app.ctrl.setGameMode(new GameMode(GameMode.PLAYER_WHITE));
+            app.ctrl.stopSearch();
+        });
+        assertTrue(turn(app).contains(app.getString(R.string.thinking)));
+        assertFalse(turn(app).contains(app.getString(R.string.move_requested)));
+        server.sendToHeldSearch("bestmove b8c6");
+        awaitReply(app, "g1f3", "g8f6");
+        assertEquals(1, commands("stop").size());
+        assertEquals(2, commands("go ").size());
+    }
+
+    @Test public void droppedForcedSearchReturnsToNormalPlay() throws Exception {
+        DroidFish app = requestHeldMove();
+        server.disconnectPlayers();
+        awaitRetry(app);
+        assertFalse(turn(app).contains(app.getString(R.string.move_requested)));
+        verifyResumedTurn(app, 1);
+        assertEquals(1, commands("stop").size());
     }
 
     @Test public void forceMoveKeepsCheckUntilContact() throws Exception {
@@ -478,6 +615,13 @@ public class ConnectionTestTest {
         // The player still needs an answer. Wait through two watchdog ticks.
         SystemClock.sleep(2500);
         assertTrue(turn(app), turn(app).contains(app.getString(R.string.conn_checking)));
+        assertFalse(turn(app).contains(app.getString(R.string.move_requested)));
+        List<Rect> before = boardControls(app);
+        server.sendToHeldSearch("PONG");
+        await("request still pending after contact", 5,
+                () -> turn(app).contains(app.getString(R.string.move_requested)));
+        assertMoveRequested(app);
+        assertEquals(before, boardControls(app));
         server.sendToHeldSearch("bestmove g8f6");
         awaitReply(app, "g1f3", "g8f6");
         assertEquals(1, commands("go ").size());
@@ -552,8 +696,10 @@ public class ConnectionTestTest {
         DroidFish app = timedGame(0);
         instrumentation.runOnMainSync(() -> app.ctrl.setGameMode(new GameMode(GameMode.ANALYSIS)));
         await("analysis heartbeat", 30, () -> !commands("PING").isEmpty());
+        instrumentation.runOnMainSync(app.ctrl::stopSearch);
         assertTrue(turn(app).contains(app.getString(R.string.analyzing)));
         awaitCheck(app);
+        assertTrue(commands("stop").isEmpty());
         instrumentation.runOnMainSync(() -> app.ctrl.setGameMode(new GameMode(GameMode.TWO_PLAYERS)));
         assertTrue(turn(app).endsWith(app.getString(R.string.whites_move)));
         await("analysis canceled", 5, () -> !commands("stop").isEmpty());
@@ -580,6 +726,7 @@ public class ConnectionTestTest {
 
     @Test public void interruptedTurnCanBeResumedAfterLastRetry() throws Exception {
         DroidFish app = timedGame(4);
+        List<Rect> before = boardControls(app);
         play(app, "g1f3");
         await("automatic recovery stopped", 35,
                 () -> turn(app).contains(app.getString(R.string.conn_stopped)));
@@ -587,6 +734,7 @@ public class ConnectionTestTest {
         assertEquals(Arrays.asList(TextIO.startPosFEN, "g1f3"), app.ctrl.getExplorerLine());
         assertFalse(turn(app).contains(app.getString(R.string.thinking)));
         onView(withId(R.id.testEngineConnection)).check(matches(isCompletelyDisplayed()));
+        assertEquals(before, boardControls(app));
         onRotatedBoard(app, () -> resumeOnRotatedBoard(app));
     }
 

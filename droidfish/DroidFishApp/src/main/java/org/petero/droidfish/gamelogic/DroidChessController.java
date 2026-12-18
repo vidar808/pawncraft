@@ -790,8 +790,8 @@ public class DroidChessController {
 
     /** Request computer player to make a move immediately. */
     public final synchronized void stopSearch() {
-        if (!humansTurn() && (computerPlayer != null))
-            computerPlayer.moveNow();
+        if (!humansTurn() && computerPlayer != null && computerPlayer.moveNow(searchId))
+            updateStatus();
     }
 
     /** Stop ponder search. */
@@ -1469,6 +1469,7 @@ public class DroidChessController {
                     st = computerPlayer.getSearchType();
             }
             switch (st) {
+            case MOVE_REQUESTED: s.moveRequested = true; break;
             case SEARCH:  s.thinking  = true; break;
             case PONDER:  s.ponder    = true; break;
             case ANALYZE: s.analyzing = true; break;
