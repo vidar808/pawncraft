@@ -27,6 +27,7 @@ final class ConnectionWatchdog {
     enum Action { NONE, SEND_PROBE, SEND_PING, CONNECTION_LOST }
 
     private static final int MAX_FAILED_TRIALS = 3;
+    private static final long CHECK_NOTICE_DELAY_MS = 2000;
 
     private final long probeAfter;   // Silence during a search before probing
     private final long probeTimeout; // Silence after a probe before giving up
@@ -142,6 +143,22 @@ final class ConnectionWatchdog {
             probePending = false;
         }
         return true;
+    }
+
+    /** A delayed reply is worth showing during a search, without changing the
+     *  loss deadline. Never count a trial against an unproven engine. */
+    synchronized boolean checkingConnection(long now) {
+        if (!searching || awaitStop)
+            return false;
+        long silence = now - lastActivity;
+        if (serverPing) {
+            // A PING can already be outstanding when the search starts.
+            return pingPending && Math.min(silence, now - pingTime) >= CHECK_NOTICE_DELAY_MS;
+        }
+        // An engine may keep sending search output while it owes a readyok.
+        // Give it a full quiet interval again after each such line.
+        return answersProbes && probePending && silence >= probeAfter &&
+               now - probeTime >= CHECK_NOTICE_DELAY_MS;
     }
 
     /** Call regularly, and do what the returned value says. */

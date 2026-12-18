@@ -265,6 +265,11 @@ public class DroidChessController {
             gui.runOnUIThreadDelayed(() -> restartSearchAfterEngineLoss(id, retry), retry.delayMs);
     }
 
+    private synchronized void connectionStatusChanged(int instance) {
+        if (game != null && computerPlayer != null && computerPlayer.sameEngineInstance(instance))
+            updateStatus();
+    }
+
     private synchronized void networkEngineReady(int id) {
         if (id != searchId || game == null || !engineInitialized())
             return;
@@ -1221,6 +1226,11 @@ public class DroidChessController {
         }
 
         @Override
+        public void notifyConnectionStatusChanged(int instance) {
+            gui.runOnUIThread(() -> connectionStatusChanged(instance));
+        }
+
+        @Override
         public void notifyNetworkEngineReady(int id) {
             gui.runOnUIThread(() -> networkEngineReady(id));
         }
@@ -1453,7 +1463,10 @@ public class DroidChessController {
                 s.reconnectLimit = MAX_RETRIES;
                 s.reconnectStopped = reconnectAttempt == 0;
             } else if (computerPlayer != null) {
-                st = computerPlayer.getSearchType();
+                if (computerPlayer.checkingConnection(searchId))
+                    s.checkingConnection = true;
+                else
+                    st = computerPlayer.getSearchType();
             }
             switch (st) {
             case SEARCH:  s.thinking  = true; break;

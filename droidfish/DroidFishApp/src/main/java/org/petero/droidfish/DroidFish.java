@@ -1899,11 +1899,10 @@ public class DroidFish extends AppCompatActivity
 
     @Override
     public void setStatus(GameStatus s) {
-        boolean recovering = s.reconnectAttempt > 0 || s.reconnectStopped;
-        boolean wasRecovering = boardStatus != null &&
-                (boardStatus.reconnectAttempt > 0 || boardStatus.reconnectStopped);
+        boolean announce = s.hasConnectionStatus() ||
+                (boardStatus != null && boardStatus.hasConnectionStatus());
         boardStatus = s;
-        status.setAccessibilityLiveRegion(recovering || wasRecovering
+        status.setAccessibilityLiveRegion(announce
                 ? View.ACCESSIBILITY_LIVE_REGION_POLITE : View.ACCESSIBILITY_LIVE_REGION_NONE);
         findViewById(R.id.testEngineConnection).setVisibility(s.reconnectStopped ? View.VISIBLE : View.GONE);
         String str;
@@ -1914,6 +1913,8 @@ public class DroidFish extends AppCompatActivity
                 str += ". " + getString(R.string.whites_move);
             else
                 str += "... " + getString(R.string.blacks_move);
+            if (s.checkingConnection)
+                str += " · " + getString(R.string.conn_checking);
             if (s.reconnectAttempt > 0)
                 str += " · " + getString(R.string.conn_reconnecting, s.reconnectAttempt, s.reconnectLimit);
             if (s.reconnectStopped)

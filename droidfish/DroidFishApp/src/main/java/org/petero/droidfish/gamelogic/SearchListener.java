@@ -114,6 +114,9 @@ public interface SearchListener {
      *  a new request starts (or reconnects) it again. Called on the engine thread. */
     void notifyEngineLost(int id, boolean network, boolean retryable);
 
+    /** A network probe became slow or was answered. Re-read the current search. */
+    void notifyConnectionStatusChanged(int instance);
+
     /** The network engine finished its readiness check. */
     void notifyNetworkEngineReady(int id);
 }

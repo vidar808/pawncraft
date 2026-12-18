@@ -52,6 +52,24 @@ public class ConnectionWatchdogTest {
     }
 
     @Test
+    public void confirmedProbeNeedsSilenceDespiteOutstandingReadyok() {
+        searchWithWorkingEngine();
+        assertEquals(Action.SEND_PROBE, after(15));
+        w.sending(PROBE, now);
+        assertFalse(w.checkingConnection(now + 1999));
+        assertEquals(Action.NONE, after(2));
+        assertTrue(w.checkingConnection(now));
+        assertTrue(receive("info depth 30"));
+        assertFalse(w.checkingConnection(now));
+        assertEquals(Action.NONE, after(14));
+        assertFalse(w.checkingConnection(now));
+        assertEquals(Action.NONE, after(1));
+        assertTrue(w.checkingConnection(now));
+        assertFalse(receive("readyok"));
+        assertFalse(w.checkingConnection(now));
+    }
+
+    @Test
     public void unansweredProbeMeansConnectionLost() {
         searchWithWorkingEngine();
         assertEquals(Action.SEND_PROBE, after(15));
@@ -85,6 +103,7 @@ public class ConnectionWatchdogTest {
             assertEquals("trials must stop", i < 3, send("go infinite"));
             assertEquals(Action.NONE, after(3600));
             assertEquals(Action.NONE, after(3600));
+            assertFalse("unproven or unsupported probe", w.checkingConnection(now));
             send("stop");
             assertTrue(receive("bestmove e2e4"));
             send("isready");
@@ -157,6 +176,48 @@ public class ConnectionWatchdogTest {
             now += S;
             pingAnswered();
         }
+    }
+
+    @Test
+    public void checkingStartsAfterGraceWithoutMovingDeadline() {
+        w.useServerPing(now);
+        send("go infinite");
+        assertEquals(Action.SEND_PING, after(600)); // First tick after a long pause
+        assertFalse(w.checkingConnection(now + 1999));
+        assertTrue(w.checkingConnection(now + 2000));
+        assertEquals(Action.NONE, after(29));
+        assertTrue(w.checkingConnection(now));
+        assertEquals(Action.CONNECTION_LOST, after(1));
+    }
+
+    @Test
+    public void pongOrEngineOutputClearsTheNotice() {
+        w.useServerPing(now);
+        send("go infinite");
+        for (String reply : new String[]{ServerProtocol.PONG, "info depth 20", "bestmove e2e4"}) {
+            assertEquals(Action.SEND_PING, after(15));
+            assertEquals(Action.NONE, after(2));
+            assertTrue(w.checkingConnection(now));
+            receive(reply);
+            assertFalse(w.checkingConnection(now));
+        }
+        assertEquals(Action.SEND_PING, after(15));
+        assertFalse(w.checkingConnection(now + 5000));
+    }
+
+    @Test
+    public void idlePingCannotWarnImmediatelyOnGoOrAfterStop() {
+        w.useServerPing(now);
+        assertEquals(Action.SEND_PING, after(15));
+        assertEquals(Action.NONE, after(10));
+        assertFalse(w.checkingConnection(now));
+        send("go infinite");
+        assertFalse(w.checkingConnection(now + 1999));
+        assertEquals(Action.NONE, after(2));
+        assertTrue(w.checkingConnection(now));
+        send("stop");
+        assertFalse(w.checkingConnection(now));
+        assertEquals(Action.CONNECTION_LOST, after(18));
     }
 
     @Test

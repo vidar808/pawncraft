@@ -43,6 +43,15 @@ public final class FakeChessServer implements AutoCloseable {
     public volatile int dropSearches;
     public volatile String reply = "";
 
+    /** Advertise PING and let the test control the first search on an open socket. */
+    public volatile boolean holdFirstSearch;
+    public volatile boolean answerPings;
+    private volatile Socket heldSearch;
+
+    public void sendToHeldSearch(String line) throws IOException {
+        send(heldSearch, line);
+    }
+
     /** Disconnect existing clients without stopping the listening socket. */
     public void disconnectPlayers() throws IOException {
         for (Socket s : clients.toArray(new Socket[0]))
@@ -211,7 +220,7 @@ public final class FakeChessServer implements AutoCloseable {
         if (token.isEmpty()) {
             send(s, "info string Chess-UCI-Server auth disabled");
         } else {
-            send(s, "AUTH_REQUIRED");
+            send(s, holdFirstSearch ? "AUTH_REQUIRED protocol=2 caps=ping" : "AUTH_REQUIRED");
             String login = in.readLine();
             received.add(login);
             if (login != null && login.startsWith("PAIR ") && pairingCode != null) {
@@ -226,7 +235,10 @@ public final class FakeChessServer implements AutoCloseable {
         }
         for (String line; (line = in.readLine()) != null; ) {
             received.add(line);
-            if (line.equals("ENGINE_LIST")) {
+            if (line.equals("PING")) {
+                if (s != heldSearch || answerPings)
+                    send(s, "PONG");
+            } else if (line.equals("ENGINE_LIST")) {
                 for (String engine : engines)
                     send(s, "ENGINE " + engine);
                 send(s, "ENGINES_END");
@@ -246,6 +258,10 @@ public final class FakeChessServer implements AutoCloseable {
             } else if (line.equals("isready")) {
                 send(s, "readyok");
             } else if (line.startsWith("go ")) {
+                if (holdFirstSearch && heldSearch == null) {
+                    heldSearch = s;
+                    continue;
+                }
                 if (dropSearches > 0) {
                     dropSearches--;
                     return;

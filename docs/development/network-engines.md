@@ -227,6 +227,12 @@ Example with config:
 - When opening a route, the network adapter can make up to five attempts for
   temporary failures. It backs off between attempts. An explicit refusal such
   as a rejected login needs the player's attention.
+- During engine play or analysis, **Checking connection…** appears beside
+  the turn if a liveness check goes unanswered for two seconds. The board
+  returns to normal when traffic resumes. The clock keeps running.
+  The app normally sends a PING after 15 seconds of silence and allows
+  another 30 seconds for a reply. With older servers it only shows the
+  message for engines that have answered an in-search `isready` probe.
 - During an interrupted search, the board shows the reconnect attempt beside
   the turn. The controller waits 1, 2 and 4 seconds, with at most three
   automatic restarts in two minutes. A canceled retry uses no attempt.

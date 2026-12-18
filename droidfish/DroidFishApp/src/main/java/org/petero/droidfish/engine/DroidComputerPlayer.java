@@ -599,6 +599,13 @@ public class DroidComputerPlayer {
         return (searchRequest != null) && (searchRequest.searchId == id);
     }
 
+    /** A queued replacement search must not inherit the old connection status. */
+    public synchronized boolean checkingConnection(int id) {
+        return engineState.searchId == id && sameSearchId(id) &&
+               (engineState.state == MainState.SEARCH || engineState.state == MainState.ANALYZE) &&
+               uciEngine instanceof NetworkEngine && ((NetworkEngine)uciEngine).checkingConnection();
+    }
+
     /** Type of search the engine is currently requested to perform. */
     public enum SearchType {
         NONE,
@@ -747,6 +754,9 @@ public class DroidComputerPlayer {
                         errMsg = "";
                     listener.reportEngineError(instance, errMsg);
                 });
+        if (uciEngine instanceof NetworkEngine)
+            ((NetworkEngine)uciEngine).setConnectionStatusListener(
+                    () -> listener.notifyConnectionStatusChanged(instance));
         uciEngine.initialize();
 
         final UCIEngine uci = uciEngine;

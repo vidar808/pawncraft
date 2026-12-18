@@ -21,6 +21,10 @@ GROUPS = {
         "interruptedTurnCanBeResumedAfterLastRetry", "refusalDuringRetryKeepsSpecificAdvice",
         "changingModeCancelsThePendingRetry",
     ]},
+    "silence": {"ConnectionTestTest": [
+        "silentSocketChecksBeforeRetrying", "latePongRestoresSameSearch",
+        "promptPongKeepsThinking", "leavingAnalysisClearsConnectionCheck",
+    ]},
     "pairing": {"PairByCodeTest": [
         "codeLeadsFromTheBoardToAnEngineThatPlays", "wrongCodeCanBeCorrected", "codeNeedsSixDigits",
         "serverWithoutACodeSaysSo", "serverIsFoundOnTheNetwork", "noServerOnTheNetworkAsksForTheAddress",

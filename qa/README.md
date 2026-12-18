@@ -130,7 +130,7 @@ The following suites each install the two APKs once. Each group starts its own i
 | Suite | Groups and case counts | Per group | Pytest | Runner |
 | --- | --- | ---: | ---: | ---: |
 | `android-gameplay-configuration` | White presets (6), Black presets (6), settings and strength (9) | 90 | 330 | 360 |
-| `android-connections` | Server list (3), connection checks (5), board recovery (9), pairing by code (6) | 180 | 780 | 810 |
+| `android-connections` | Server list (3), connection checks (5), board recovery (9), silent connections (4), pairing by code (6) | 180 | 960 | 990 |
 | `android-ui` | Board and animation (8), history and recovery (14), editing (9), headers (6), final mate line (1) | 120 | 660 | 690 |
 | `android-talkback` (opt-in) | Board, rotation and editing (1), fixed header result (1), opening book (1) | 120 | 420 | 450 |
 
@@ -138,7 +138,7 @@ Open `*.receipt.json` for the case list, APK hashes, serial, group timings and o
 
 When adding or renaming a device test, update its group in `qa/android/test_capability_*.py` and the corresponding checks in `qa/system/test_android_groups.py`. The runner sends explicit method names to Android. Groups do not share a running activity or depend on state left by a previous group.
 
-`android-connections` runs the app’s server list, connection-test and pairing dialogs with temporary servers inside the emulator. Recovery cases close a real loopback socket during engine and human turns. They check move history, a saved engine option, both clocks, retry cancellation, a refused reconnect and the return to play after testing the connection on a rotated board. NET-05 still covers changes of physical network. The discovery tests use a dedicated QA service type. Keep this separate from `android-remote-gameplay`, which exercises the real engine. The installed-engine suite checks all three bundled engines and verifies that Rodent lists and loads a playing style.
+`android-connections` runs the app’s server list, connection-test and pairing dialogs with temporary servers inside the emulator. Recovery cases close a real loopback socket during engine and human turns. They check move history, a saved engine option, both clocks, retry cancellation, a refused reconnect and the return to play after testing the connection on a rotated board. The silence cases keep the socket open during a search. They check prompt, late and missing PONGs, the accessible turn label and switching out of analysis. NET-05 still covers changes of physical network. The discovery tests use a dedicated QA service type. Keep this separate from `android-remote-gameplay`, which exercises the real engine. The installed-engine suite checks all three bundled engines and verifies that Rodent lists and loads a playing style.
 
 `android-ui` checks accessible squares, keyboard navigation, the displayed animation frame and the final mate line. It also covers repeated moves across variations, scrolling and stale actions, editing and cancellation, unfinished positions, game recovery and failed PGN saves. The header cases cover mate, forced draws, editable results, cancellation and PGN round trips with annotations. See UX-02d for a compact display and spoken feedback check. For physical keyboard, process termination and file provider coverage see UX-02b, GAME-04 and DATA-02 in [the manual checks](manual-checks.md).
 

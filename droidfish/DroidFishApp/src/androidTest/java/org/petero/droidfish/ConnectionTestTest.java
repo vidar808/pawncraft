@@ -416,6 +416,10 @@ public class ConnectionTestTest {
         DroidFish app = timedGame(1);
         play(app, "g1f3");
         awaitRetry(app);
+        verifyResumedTurn(app, 1);
+    }
+
+    private void verifyResumedTurn(DroidFish app, int minimumElapsedMs) throws Exception {
         awaitReply(app, "g1f3", "g8f6");
         List<String> positions = commands("position ");
         assertEquals(2, positions.size());
@@ -427,7 +431,85 @@ public class ConnectionTestTest {
         String[] first = clocks.get(0).split(" ");
         String[] second = clocks.get(1).split(" ");
         assertEquals("white clock stopped", first[2], second[2]);
-        assertTrue("black clock still running", Integer.parseInt(second[4]) < Integer.parseInt(first[4]));
+        int elapsed = Integer.parseInt(first[4]) - Integer.parseInt(second[4]);
+        assertTrue("black clock spent " + elapsed + " ms", elapsed >= minimumElapsedMs);
+    }
+
+    private DroidFish quietSearch(boolean answerPings) throws Exception {
+        server.holdFirstSearch = true;
+        server.answerPings = answerPings;
+        DroidFish app = timedGame(0);
+        play(app, "g1f3");
+        await("search heartbeat", 30, () -> !commands("PING").isEmpty());
+        assertTrue(turn(app).contains(app.getString(R.string.thinking)));
+        return app;
+    }
+
+    private void awaitCheck(DroidFish app) throws Exception {
+        await("checking before timeout", 6, () -> turn(app).contains(app.getString(R.string.conn_checking)));
+        String text = turn(app);
+        assertFalse(text.contains(app.getString(R.string.thinking)));
+        assertFalse(text.contains(app.getString(R.string.analyzing)));
+        assertEquals(1, commands("go ").size());
+        instrumentation.runOnMainSync(() -> {
+            View status = app.findViewById(R.id.status);
+            assertTrue(status.isShown());
+            assertEquals(View.ACCESSIBILITY_LIVE_REGION_POLITE, status.getAccessibilityLiveRegion());
+            assertFalse(app.findViewById(R.id.testEngineConnection).isShown());
+            assertNull(app.findViewById(com.google.android.material.R.id.snackbar_action));
+        });
+    }
+
+    @Test public void silentSocketChecksBeforeRetrying() throws Exception {
+        DroidFish app = quietSearch(false);
+        awaitCheck(app);
+        assertTrue(turn(app).contains(app.getString(R.string.blacks_move)));
+        await("first reconnect after timeout", 40,
+                () -> turn(app).contains(app.getString(R.string.conn_reconnecting, 1, 3)));
+        assertFalse(turn(app).contains(app.getString(R.string.conn_checking)));
+        verifyResumedTurn(app, 40000); // The silent wait also costs clock time.
+    }
+
+    @Test public void latePongRestoresSameSearch() throws Exception {
+        DroidFish app = quietSearch(false);
+        awaitCheck(app);
+        server.sendToHeldSearch("PONG");
+        await("still thinking on the original connection", 5,
+                () -> turn(app).contains(app.getString(R.string.thinking)));
+        assertFalse(turn(app).contains(app.getString(R.string.conn_checking)));
+        server.sendToHeldSearch("bestmove g8f6");
+        awaitReply(app, "g1f3", "g8f6");
+        assertEquals(1, commands("go ").size());
+    }
+
+    @Test public void promptPongKeepsThinking() throws Exception {
+        DroidFish app = quietSearch(true);
+        // Stay in the same search beyond the notice delay and a watchdog tick.
+        long until = SystemClock.uptimeMillis() + 3500;
+        while (SystemClock.uptimeMillis() < until) {
+            assertTrue(turn(app).contains(app.getString(R.string.thinking)));
+            SystemClock.sleep(100);
+        }
+        server.sendToHeldSearch("bestmove g8f6");
+        awaitReply(app, "g1f3", "g8f6");
+        assertEquals(1, commands("go ").size());
+    }
+
+    @Test public void leavingAnalysisClearsConnectionCheck() throws Exception {
+        server.holdFirstSearch = true;
+        DroidFish app = timedGame(0);
+        instrumentation.runOnMainSync(() -> app.ctrl.setGameMode(new GameMode(GameMode.ANALYSIS)));
+        await("analysis heartbeat", 30, () -> !commands("PING").isEmpty());
+        assertTrue(turn(app).contains(app.getString(R.string.analyzing)));
+        awaitCheck(app);
+        instrumentation.runOnMainSync(() -> app.ctrl.setGameMode(new GameMode(GameMode.TWO_PLAYERS)));
+        assertTrue(turn(app).endsWith(app.getString(R.string.whites_move)));
+        await("analysis canceled", 5, () -> !commands("stop").isEmpty());
+        server.sendToHeldSearch("bestmove e2e4");
+        await("ready after stop", 5, () -> server.received.indexOf("stop") < server.received.lastIndexOf("isready"));
+        assertTrue(turn(app).endsWith(app.getString(R.string.whites_move)));
+        assertEquals(1, commands("go ").size());
+        assertEquals(Arrays.asList(TextIO.startPosFEN), app.ctrl.getExplorerLine());
     }
 
     @Test public void disconnectWhileThinkingKeepsPlayersMove() throws Exception {
