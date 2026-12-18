@@ -153,40 +153,11 @@ public class TalkBackBoardTest extends BoardTestFixture {
             activateText(R.string.edit_headers, 0);
             String label = activity.getString(R.string.header_black_wins) + ". " +
                     activity.getString(R.string.header_checkmate);
-            exploreHeaderResult(label);
+            exploreRow(label, 0, Row.FIXED_RESULT);
             trace("TalkBack focused the fixed result and checkmate explanation");
             instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
             awaitWindow(board);
         });
-    }
-
-    private void exploreHeaderResult(String label) {
-        int boardWindow = windowId(board);
-        long deadline = SystemClock.uptimeMillis() + 6000;
-        do {
-            AccessibilityNodeInfo root = automation.getRootInActiveWindow();
-            int window = root == null ? -1 : root.getWindowId();
-            Rect bounds = new Rect();
-            if (root != null) {
-                if (window != boardWindow && activity.getPackageName().equals(root.getPackageName())) {
-                    for (AccessibilityNodeInfo node : root.findAccessibilityNodeInfosByText(label)) {
-                        if (node.isVisibleToUser() && label.equals(node.getContentDescription())) {
-                            assertFalse(node.isClickable());
-                            node.getBoundsInScreen(bounds);
-                        }
-                        node.recycle();
-                    }
-                }
-                root.recycle();
-            }
-            if (!bounds.isEmpty()) {
-                awaitInitialFocus(window);
-                explore(window, bounds, label);
-                return;
-            }
-            SystemClock.sleep(50);
-        } while (SystemClock.uptimeMillis() < deadline);
-        fail("The fixed score and reason were missing from Edit Headers");
     }
 
     // Keep the transition evidence in am instrument output even when logcat wraps.
@@ -325,6 +296,8 @@ public class TalkBackBoardTest extends BoardTestFixture {
 
     private void checkGameActions() {
         openGameActions();
+        // An open drawer alone does not establish that TalkBack can enter it.
+        exploreRow(activity.getString(R.string.edit_game), R.id.right_drawer, Row.READ);
         instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
         awaitWindow(board);
         DrawerLayout drawers = activity.findViewById(R.id.drawer_layout);
@@ -373,8 +346,10 @@ public class TalkBackBoardTest extends BoardTestFixture {
         return false;
     }
 
-    private Rect actionBounds(AccessibilityNodeInfo root, AccessibilityNodeInfo drawer,
-                              String label, boolean uncheckedChoice, StringBuilder state) {
+    private enum Row { READ, ACTIVATE, UNCHECKED_BOOK, FIXED_RESULT }
+
+    private Rect rowBounds(AccessibilityNodeInfo root, AccessibilityNodeInfo drawer,
+                           String label, Row kind, StringBuilder state) {
         AccessibilityNodeInfo focus = automation.findFocus(AccessibilityNodeInfo.FOCUS_ACCESSIBILITY);
         try {
             state.append(", focus ").append(focus == null ? "absent" : "in " + focus.getWindowId());
@@ -390,10 +365,15 @@ public class TalkBackBoardTest extends BoardTestFixture {
         Rect bounds = null;
         for (AccessibilityNodeInfo node : root.findAccessibilityNodeInfosByText(label)) {
             try {
-                if (!node.isVisibleToUser() || !node.isEnabled() || !label.contentEquals(node.getText())
-                        || !inDrawer(node, drawer)) continue;
-                assertNull("Ambiguous visible action " + label, bounds);
-                if (uncheckedChoice) {
+                if (!node.refresh() || !node.isVisibleToUser() || !inDrawer(node, drawer)) continue;
+                if (kind == Row.FIXED_RESULT) {
+                    if (!label.equals(node.getContentDescription())) continue;
+                    assertFalse(node.isClickable());
+                } else if (!node.isEnabled() || !label.contentEquals(node.getText())) {
+                    continue;
+                }
+                assertNull("Ambiguous visible row " + label, bounds);
+                if (kind == Row.UNCHECKED_BOOK) {
                     assertTrue(node.isCheckable());
                     assertFalse(node.isChecked());
                 }
@@ -408,13 +388,20 @@ public class TalkBackBoardTest extends BoardTestFixture {
     }
 
     private void activateText(int text, int drawerId) {
-        String label = activity.getString(text);
+        exploreRow(activity.getString(text), drawerId,
+                text == R.string.eco_book ? Row.UNCHECKED_BOOK : Row.ACTIVATE);
+    }
+
+    // Dialog content can move after the node first appears. Measure it
+    // again once TalkBack is inside the window, before sending any touch.
+    private void exploreRow(String label, int drawerId, Row kind) {
         int boardWindow = windowId(board);
         boolean dialog = drawerId == 0;
         AccessibilityNodeInfo[] drawer = new AccessibilityNodeInfo[1];
         if (!dialog)
             main(() -> drawer[0] = activity.findViewById(drawerId).createAccessibilityNodeInfo());
         long start = SystemClock.uptimeMillis();
+        int settledWindow = -1;
         int previousWindow = -1;
         Rect previousBounds = null;
         StringBuilder last = new StringBuilder();
@@ -428,10 +415,17 @@ public class TalkBackBoardTest extends BoardTestFixture {
                 if (root != null) {
                     try {
                         if (dialog == (window != boardWindow) && activity.getPackageName().equals(root.getPackageName()))
-                            bounds = actionBounds(root, drawer[0], label, text == R.string.eco_book, last);
+                            bounds = rowBounds(root, drawer[0], label, kind, last);
                     } finally {
                         root.recycle();
                     }
+                }
+                if (dialog && bounds != null && window != settledWindow) {
+                    // A translated dialog can report the same bounds twice during
+                    // its entrance. Discard that sample and re-read after idle.
+                    awaitAccessibilityIdle();
+                    settledWindow = window;
+                    bounds = null;
                 }
                 // A transient window or a moving row must start a new pair of observations.
                 if (bounds != null && !bounds.isEmpty() && window == previousWindow
@@ -439,14 +433,15 @@ public class TalkBackBoardTest extends BoardTestFixture {
                     trace("Ready " + label + " after " +
                             (SystemClock.uptimeMillis() - start) + " ms, " + last);
                     explore(window, bounds, label);
-                    activate(bounds, label);
+                    if (kind == Row.ACTIVATE || kind == Row.UNCHECKED_BOOK)
+                        activate(bounds, label);
                     return;
                 }
                 previousWindow = window;
                 previousBounds = bounds;
                 SystemClock.sleep(50);
             } while (SystemClock.uptimeMillis() - start < 6000);
-            fail("No stable action " + label + ", " + last);
+            fail("No stable row " + label + ", " + last);
         } finally {
             if (drawer[0] != null) drawer[0].recycle();
         }
@@ -539,6 +534,14 @@ public class TalkBackBoardTest extends BoardTestFixture {
         return id[0];
     }
 
+    private void awaitAccessibilityIdle() {
+        try {
+            automation.waitForIdle(400, 5000);
+        } catch (TimeoutException e) {
+            throw new AssertionError("Accessibility window did not settle", e);
+        }
+    }
+
     // A newly attached activity may have input focus while TalkBack is still
     // processing a window change. Never send the gesture into the old window.
     private void awaitWindow(ChessBoard target) {
@@ -552,11 +555,7 @@ public class TalkBackBoardTest extends BoardTestFixture {
                         && activity.getPackageName().equals(root.getPackageName());
                 root.recycle();
                 if (active) {
-                    try {
-                        automation.waitForIdle(400, 5000);
-                    } catch (TimeoutException e) {
-                        throw new AssertionError("Accessibility window did not settle", e);
-                    }
+                    awaitAccessibilityIdle();
                     return;
                 }
             }
