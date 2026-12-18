@@ -100,7 +100,7 @@ public abstract class AccessibleChessBoard extends ChessBoard {
             control = current == null ? NO_ID : current.getId();
             keyboard = board.keyboardFocus() >= 0 ? board.keyboardFocus() : board.lastCell;
             int currentCell = board.accessibilityFocus();
-            Focus pending = currentCell < 0 ? board.exploration.pending() : null;
+            Focus pending = currentCell < 0 || board.firstCellFocused() ? board.exploration.pending() : null;
             explored = pending != null && pending.matches(board) ? pending.explored : currentCell;
             selected = board.selectedSquare;
             position = explored >= 0 ? new Position(board.pos) : null;

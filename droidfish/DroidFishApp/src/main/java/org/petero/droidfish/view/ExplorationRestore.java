@@ -24,7 +24,7 @@ final class ExplorationRestore<T> implements Runnable {
     private final Action<T> action;
     private final Runnable expire = this::cancel;
     private View content;
-    private AccessibilityDelegateCompat listener;
+    private InitialFocusListener listener;
     private T pending;
     private boolean rotation;
 
@@ -40,7 +40,10 @@ final class ExplorationRestore<T> implements Runnable {
         pending = target;
         rotation = rotating;
         if (rotating) {
-            observeInitialFocus();
+            if (!observeInitialFocus()) {
+                cancel();
+                return;
+            }
             host.postDelayed(expire, EXPIRY_MS);
             if (host.hasWindowFocus()) host.postDelayed(this, FALLBACK_MS);
         } else {
@@ -48,20 +51,36 @@ final class ExplorationRestore<T> implements Runnable {
         }
     }
 
-    private void observeInitialFocus() {
+    private static final class InitialFocusListener extends AccessibilityDelegateCompat {
+        private final ExplorationRestore<?> owner;
+
+        InitialFocusListener(ExplorationRestore<?> owner) {
+            this.owner = owner;
+        }
+
+        @Override public boolean onRequestSendAccessibilityEvent(ViewGroup parent, View child,
+                                                                  AccessibilityEvent event) {
+            boolean accepted = super.onRequestSendAccessibilityEvent(parent, child, event);
+            if (accepted && event.getEventType() == AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUSED)
+                owner.focusAssigned(owner.isInitialTarget(parent));
+            return accepted;
+        }
+    }
+
+    private boolean observeInitialFocus() {
         View main = host.getRootView().findViewById(R.id.main);
-        if (main == null || ViewCompat.hasAccessibilityDelegate(main)) return;
+        if (main == null) return true;
+        AccessibilityDelegateCompat current = ViewCompat.getAccessibilityDelegate(main);
+        // A second rotation can capture the automatic first cell as well as
+        // the pending variation. The two views share a single handoff.
+        if (current instanceof InitialFocusListener)
+            ((InitialFocusListener)current).owner.cancel();
+        else if (current != null)
+            return false;
         content = main;
-        listener = new AccessibilityDelegateCompat() {
-            @Override public boolean onRequestSendAccessibilityEvent(ViewGroup parent, View child,
-                                                                      AccessibilityEvent event) {
-                boolean accepted = super.onRequestSendAccessibilityEvent(parent, child, event);
-                if (accepted && event.getEventType() == AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUSED)
-                    focusAssigned(isInitialTarget(parent));
-                return accepted;
-            }
-        };
+        listener = new InitialFocusListener(this);
         ViewCompat.setAccessibilityDelegate(main, listener);
+        return true;
     }
 
     // During layout the service can visit the first square and then the
@@ -108,6 +127,10 @@ final class ExplorationRestore<T> implements Runnable {
     }
 
     @Override public void run() {
+        if (content != null && ViewCompat.getAccessibilityDelegate(content) != listener) {
+            cancel();
+            return;
+        }
         T target = pending;
         cancel();
         if (target != null && host.isShown() && host.hasWindowFocus())

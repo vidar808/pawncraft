@@ -134,10 +134,7 @@ public class BoardAccessibilityTest extends BoardTestFixture {
         main(() -> {
             assertEquals(sq("e2"), board.selectedSquare);
             assertEquals(sq("e3"), board.keyboardFocus());
-            activity.onConfigurationChanged(new Configuration(activity.getResources().getConfiguration()));
-            ChessBoardPlay old = board;
-            board = activity.findViewById(R.id.chessboard);
-            assertNotSame(old, board);
+            rebuildBoard();
         });
         instrumentation.waitForIdleSync();
         main(() -> {
@@ -306,6 +303,13 @@ class BoardTestFixture {
         board.setFlipped(flipped);
         board.setSelection(-1);
         board.oneTouchMoves = false;
+    }
+
+    void rebuildBoard() {
+        ChessBoardPlay old = board;
+        activity.onConfigurationChanged(new Configuration(activity.getResources().getConfiguration()));
+        board = activity.findViewById(R.id.chessboard);
+        assertNotSame(old, board);
     }
 
     void main(Runnable action) { instrumentation.runOnMainSync(action); }

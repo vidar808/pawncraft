@@ -101,6 +101,29 @@ public class TalkBackBoardTest extends BoardTestFixture {
         });
     }
 
+    @Test public void newerSquareWinsDuringConsecutiveRebuilds() throws Exception {
+        withTalkBack(() -> {
+            exploreVariation();
+            // Place two accessibility focus actions inside the same main-thread
+            // turn. This reproduces the race without relying on rotation speed.
+            main(() -> {
+                rebuildBoard();
+                assertTrue(board.getAccessibilityNodeProvider().performAction(sq("a8"),
+                        AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null));
+                rebuildBoard();
+                assertTrue(board.getAccessibilityNodeProvider().performAction(sq("e4"),
+                        AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null));
+                assertEquals(sq("e4"), board.accessibilityFocus());
+            });
+            instrumentation.waitForIdleSync();
+            // Inspect the settled target after the fallback could have fired.
+            SystemClock.sleep(1000);
+            awaitExploration(windowId(board), cellBounds(board, sq("e4")), "e4,");
+            main(() -> assertEquals(Piece.BPAWN, board.pos.getPiece(sq("e5"))));
+            trace("New e4 focus superseded pending c6 across two board rebuilds");
+        });
+    }
+
     @Test public void talkBackCanChooseOpeningBook() throws Exception {
         withTalkBack(() -> {
             openMenu(R.id.white_clock, Gravity.LEFT, R.string.board_main_menu, R.string.white);
@@ -241,7 +264,7 @@ public class TalkBackBoardTest extends BoardTestFixture {
         trace("Rotation kept e2 selection and TalkBack focus");
     }
 
-    private void navigateHistory() {
+    private String exploreVariation() {
         main(() -> {
             try {
                 activity.ctrl.setFENOrPGN("1. e4 e5 (1... c6 {Caro-Kann draft} 2. Nf3) 2. Nf3 *", true);
@@ -253,6 +276,11 @@ public class TalkBackBoardTest extends BoardTestFixture {
         awaitWindow(board);
         String label = "Start of variation, level 1, Move 1, Black, c6, Caro-Kann draft";
         explore(windowId(board), moveBounds(label), label);
+        return label;
+    }
+
+    private void navigateHistory() {
+        String label = exploreVariation();
         main(() -> assertEquals(Piece.BPAWN, board.pos.getPiece(sq("e5"))));
         rotateActivity();
         Rect bounds = moveBounds(label);
