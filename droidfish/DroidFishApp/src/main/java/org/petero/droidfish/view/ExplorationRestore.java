@@ -17,8 +17,11 @@ final class ExplorationRestore<T> implements Runnable {
     // Some services pick a default target (often a clock) after window focus
     // returns. Wait for that event, with a fallback for services that do not.
     private static final int QUIET_MS = 150;
-    private static final int FALLBACK_MS = 650;
+    private static final int FALLBACK_MS = 450;
     private static final int EXPIRY_MS = 2000;
+    // The UI thread may be busy rebuilding the layout for several seconds.
+    // Time without a focused window is separate from the service's response.
+    private static final int WINDOW_RETURN_MS = 8000;
 
     private final View host;
     private final Action<T> action;
@@ -44,8 +47,7 @@ final class ExplorationRestore<T> implements Runnable {
                 cancel();
                 return;
             }
-            host.postDelayed(expire, EXPIRY_MS);
-            if (host.hasWindowFocus()) host.postDelayed(this, FALLBACK_MS);
+            windowFocusChanged(host.hasWindowFocus());
         } else {
             host.postDelayed(this, 0);
         }
@@ -112,6 +114,8 @@ final class ExplorationRestore<T> implements Runnable {
             return;
         }
         host.removeCallbacks(this);
+        host.removeCallbacks(expire);
+        host.postDelayed(expire, focused ? EXPIRY_MS : WINDOW_RETURN_MS);
         if (focused) host.postDelayed(this, FALLBACK_MS);
     }
 

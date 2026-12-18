@@ -45,6 +45,22 @@ public class ExplorationRestoreTest {
         assertNull(restore.pending());
     }
 
+    @Test public void slowWindowReturnGetsItsOwnResponseTime() {
+        restore.schedule("e2", true);
+        restore.windowFocusChanged(false);
+        assertEquals(1, queue.size());
+        Runnable expiry = queue.get(0);
+        // A 2.6 second window callback delay exhausted the original timeout.
+        verify(host).postDelayed(same(expiry), longThat(ms -> ms > 2600));
+        clearInvocations(host);
+        restore.windowFocusChanged(true);
+        verify(host).removeCallbacks(expiry);
+        verify(host).postDelayed(same(expiry), longThat(ms -> ms > 0 && ms < 2600));
+        runScheduledRestore();
+        assertEquals(singletonList("e2"), restored);
+        assertTrue(queue.isEmpty());
+    }
+
     @Test public void automaticWindowTargetsProduceOnlyOneRestore() {
         restore.schedule("c6", true);
         restore.focusAssigned(true);  // First square.
