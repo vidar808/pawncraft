@@ -29,9 +29,13 @@ import android.view.accessibility.AccessibilityNodeInfo;
 import androidx.core.view.ViewCompat;
 import androidx.customview.widget.ExploreByTouchHelper;
 
+import org.petero.droidfish.gamelogic.Position;
+
 /** Keyboard and screen-reader navigation shared by the play and edit grids. */
 public abstract class AccessibleChessBoard extends ChessBoard {
     private ExploreByTouchHelper cells;
+    private final ExplorationRestore<Focus> exploration =
+            new ExplorationRestore<>(this, this::restoreExploration);
     private int lastCell = ExploreByTouchHelper.INVALID_ID;
 
     protected AccessibleChessBoard(Context context, AttributeSet attrs) {
@@ -50,6 +54,10 @@ public abstract class AccessibleChessBoard extends ChessBoard {
 
     public final int accessibilityFocus() {
         return cells.getAccessibilityFocusedVirtualViewId();
+    }
+
+    final boolean firstCellFocused() {
+        return accessibilityFocus() == (flipped ? Position.getSquare(7, 0) : Position.getSquare(0, 7));
     }
 
     @Override public boolean dispatchHoverEvent(MotionEvent event) {
@@ -84,13 +92,22 @@ public abstract class AccessibleChessBoard extends ChessBoard {
     /** Capture logical cell IDs before the old view is detached. Keyboard
      * focus may be on another control while TalkBack is reading the board. */
     public static final class Focus {
-        private final int control, keyboard, explored;
+        private final int control, keyboard, explored, selected;
+        private final Position position;
 
         private Focus(AccessibleChessBoard board) {
             View current = board.getRootView().findFocus();
             control = current == null ? NO_ID : current.getId();
             keyboard = board.keyboardFocus() >= 0 ? board.keyboardFocus() : board.lastCell;
-            explored = board.accessibilityFocus();
+            int currentCell = board.accessibilityFocus();
+            Focus pending = currentCell < 0 ? board.exploration.pending() : null;
+            explored = pending != null && pending.matches(board) ? pending.explored : currentCell;
+            selected = board.selectedSquare;
+            position = explored >= 0 ? new Position(board.pos) : null;
+        }
+
+        private boolean matches(AccessibleChessBoard board) {
+            return selected == board.selectedSquare && board.pos.equals(position);
         }
     }
 
@@ -100,6 +117,8 @@ public abstract class AccessibleChessBoard extends ChessBoard {
 
     public final void restoreFocus(Focus focus) {
         lastCell = focus.keyboard;
+        if (focus.explored >= 0 && focus.matches(this))
+            exploration.schedule(focus, true);
         post(() -> {
             if (!isAttachedToWindow()) return;
             if (focus.control == getId() && focus.keyboard >= 0)
@@ -108,9 +127,26 @@ public abstract class AccessibleChessBoard extends ChessBoard {
                 View control = getRootView().findViewById(focus.control);
                 if (control != null && control.isShown()) control.requestFocus();
             }
-            if (focus.explored >= 0)
-                getAccessibilityNodeProvider().performAction(focus.explored,
-                        AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null);
         });
+    }
+
+    private void restoreExploration(Focus focus) {
+        if (focus.matches(this) && accessibilityFocus() != focus.explored)
+            getAccessibilityNodeProvider().performAction(focus.explored,
+                    AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null);
+    }
+
+    public final void cancelPendingFocus() {
+        exploration.cancel();
+    }
+
+    @Override public void onWindowFocusChanged(boolean focused) {
+        super.onWindowFocusChanged(focused);
+        exploration.windowFocusChanged(focused);
+    }
+
+    @Override protected void onDetachedFromWindow() {
+        cancelPendingFocus();
+        super.onDetachedFromWindow();
     }
 }

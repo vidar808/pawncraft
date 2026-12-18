@@ -63,9 +63,8 @@ public class MoveListView extends View {
     private int lastFocus = -1;
     private boolean followSelection;
     private boolean longPressHandled;
-    private static final int ROTATION_FOCUS_DELAY_MS = 650;
-    private Node pendingExplore;
-    private final Runnable restoreExploration = this::restoreExploration;
+    private final ExplorationRestore<Node> exploration =
+            new ExplorationRestore<>(this, this::restoreExploration);
 
     /** Constructor. */
     public MoveListView(Context context, AttributeSet attrs) {
@@ -346,7 +345,8 @@ public class MoveListView extends View {
             active = view.hasFocus();
             key = nav.node(index >= 0 ? index : view.lastFocus);
             position = nav.node(view.selected);
-            explored = view.pendingExplore != null ? view.pendingExplore : nav.node(nav.exploredIndex());
+            Node current = nav.node(nav.exploredIndex());
+            explored = current != null ? current : view.exploration.pending();
         }
     }
 
@@ -370,21 +370,12 @@ public class MoveListView extends View {
                 navigation.focus(Math.max(0, lastFocus));
             }
         }
-        if (focus.explored != null) {
-            // During rotation TalkBack first restores its previous window target
-            // (e.g. a clock that opened a menu). Hand off once after that pass.
-            cancelPendingFocus();
-            pendingExplore = focus.explored;
-            if (hasWindowFocus())
-                postDelayed(restoreExploration, rotating ? ROTATION_FOCUS_DELAY_MS : 0);
-        }
+        if (focus.explored != null && focus.position == navigation.node(selected))
+            exploration.schedule(focus.explored, rotating);
     }
 
-    private void restoreExploration() {
-        Node node = pendingExplore;
-        pendingExplore = null;
-        if (node == null || !isShown() || !hasWindowFocus() || navigation.exploredIndex() >= 0)
-            return;
+    private void restoreExploration(Node node) {
+        if (navigation.exploredIndex() >= 0) return;
         int index = navigation.indexOf(node);
         if (index >= 0) {
             reveal(index);
@@ -394,20 +385,12 @@ public class MoveListView extends View {
     }
 
     public void cancelPendingFocus() {
-        if (pendingExplore != null) {
-            pendingExplore = null;
-            removeCallbacks(restoreExploration);
-        }
+        exploration.cancel();
     }
 
     @Override public void onWindowFocusChanged(boolean hasWindowFocus) {
         super.onWindowFocusChanged(hasWindowFocus);
-        if (!hasWindowFocus) {
-            cancelPendingFocus();
-        } else if (pendingExplore != null) {
-            removeCallbacks(restoreExploration);
-            postDelayed(restoreExploration, ROTATION_FOCUS_DELAY_MS);
-        }
+        exploration.windowFocusChanged(hasWindowFocus);
     }
 
     @Override protected void onDetachedFromWindow() {

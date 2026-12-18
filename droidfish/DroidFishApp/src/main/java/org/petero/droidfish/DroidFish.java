@@ -859,8 +859,10 @@ public class DroidFish extends AppCompatActivity
         cb.toggleSelection = oldCB.toggleSelection;
         cb.highlightLastMove = oldCB.highlightLastMove;
         cb.setBlindMode(oldCB.blindMode);
-        setSelection(oldCB.selectedSquare);
+        // The selected piece is independent of the last-move highlight preference.
+        cb.setSelection(oldCB.selectedSquare);
         cb.userSelectedSquare = oldCB.userSelectedSquare;
+        setEgtbHints(cb.getSelectedSquare());
         cb.restoreFocus(focus);
         setStatusString(statusStr);
         moveListUpdated();
@@ -1039,6 +1041,7 @@ public class DroidFish extends AppCompatActivity
 
     @Override
     protected void onPause() {
+        cancelPendingFocus();
         if (ctrl != null) {
             setAutoMode(AutoMode.OFF);
             ctrl.setGuiPaused(true);
@@ -1453,7 +1456,10 @@ public class DroidFish extends AppCompatActivity
         drawerLayout = findViewById(R.id.drawer_layout);
         closeDrawerOnBack.setEnabled(false);
         drawerLayout.addDrawerListener(new DrawerLayout.SimpleDrawerListener() {
-            @Override public void onDrawerOpened(View drawerView) { closeDrawerOnBack.setEnabled(true); }
+            @Override public void onDrawerOpened(View drawerView) {
+                cancelPendingFocus();
+                closeDrawerOnBack.setEnabled(true);
+            }
             @Override public void onDrawerClosed(View drawerView) {
                 closeDrawerOnBack.setEnabled(drawerLayout.isDrawerOpen(Gravity.LEFT) ||
                                              drawerLayout.isDrawerOpen(Gravity.RIGHT));
@@ -1502,13 +1508,21 @@ public class DroidFish extends AppCompatActivity
     @Override
     public void onUserInteraction() {
         super.onUserInteraction();
-        // New input takes priority over the pending TalkBack rotation handoff.
+        cancelPendingFocus();
+    }
+
+    private void cancelPendingFocus() {
+        if (cb != null)
+            cb.cancelPendingFocus();
         if (moveList != null)
             moveList.cancelPendingFocus();
     }
 
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
+        // Menu and Ctrl+E can bypass Activity.onUserInteraction().
+        if (event.getAction() == KeyEvent.ACTION_DOWN)
+            cancelPendingFocus();
         if (event.getKeyCode() == KeyEvent.KEYCODE_E && event.hasModifiers(KeyEvent.META_CTRL_ON) &&
                 drawerLayout != null && !drawerLayout.isDrawerVisible(Gravity.LEFT) &&
                 !drawerLayout.isDrawerVisible(Gravity.RIGHT)) {
@@ -2346,6 +2360,12 @@ public class DroidFish extends AppCompatActivity
     void reShowDialog(int id) {
         removeDialog(id);
         showDialog(id);
+    }
+
+    @Override
+    protected void onPrepareDialog(int id, Dialog dialog, Bundle args) {
+        cancelPendingFocus();
+        super.onPrepareDialog(id, dialog, args);
     }
 
     @Override

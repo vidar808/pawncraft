@@ -10,7 +10,7 @@ GROUPS = {
             "squaresSelectionLegalMovesAndFlip", "keyboardMovesFollowBothOrientations",
             "illegalMoveIsRejectedByController", "engineTurnHasNoMoveActions",
             "oneTouchAndPromotionUseExistingMoveFlow", "firstLayoutAndResizeExposeBoundsBeforeDraw",
-            "captureAndMateAreAnnounced",
+            "captureAndMateAreAnnounced", "keyboardCursorAndSelectionSurviveBoardRebuild",
         ],
         "BoardAnimationTest": ["completedMoveHasNoStaleAnimationFrame"],
     },

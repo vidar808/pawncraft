@@ -61,6 +61,46 @@ public class TalkBackBoardTest extends BoardTestFixture {
         });
     }
 
+    @Test public void talkBackKeepsDestinationSeparateFromSelection() throws Exception {
+        withTalkBack(() -> {
+            main(() -> {
+                reset(true);
+                board.highlightLastMove = false;
+            });
+            instrumentation.waitForIdleSync();
+            exploreAndDoubleTap(board, sq("e2"), "e2,");
+            explore(windowId(board), cellBounds(board, sq("e4")), "e4,");
+            main(() -> assertEquals(sq("e2"), board.selectedSquare));
+            rotateActivity();
+            main(() -> {
+                assertTrue(board.flipped);
+                assertFalse(board.highlightLastMove);
+                assertTrue(board.userSelectedSquare);
+                assertEquals(sq("e2"), board.selectedSquare);
+                assertEquals(sq("e4"), board.accessibilityFocus());
+            });
+            int window = windowId(board);
+            Rect bounds = cellBounds(board, sq("e4"));
+            awaitExploration(window, bounds, "e4,");
+            // Activate the retained destination without exploring it again.
+            doubleTapAndWait(window, bounds, "e4,");
+            main(() -> {
+                assertEquals(Piece.EMPTY, board.pos.getPiece(sq("e2")));
+                assertEquals(Piece.WPAWN, board.pos.getPiece(sq("e4")));
+            });
+            trace("Flipped board kept e2 selected and activated e4 after rotation");
+        });
+    }
+
+    @Test public void talkBackKeepsVariationAfterClockMenuAndRotation() throws Exception {
+        withTalkBack(() -> {
+            main(() -> reset(false));
+            rotateActivity();
+            checkGameActions();
+            navigateHistory();
+        });
+    }
+
     @Test public void talkBackCanChooseOpeningBook() throws Exception {
         withTalkBack(() -> {
             openMenu(R.id.white_clock, Gravity.LEFT, R.string.board_main_menu, R.string.white);
@@ -217,6 +257,10 @@ public class TalkBackBoardTest extends BoardTestFixture {
         rotateActivity();
         Rect bounds = moveBounds(label);
         awaitExploration(windowId(board), bounds, label);
+        main(() -> {
+            assertEquals(Piece.BPAWN, board.pos.getPiece(sq("e5")));
+            assertEquals(Piece.EMPTY, board.pos.getPiece(sq("c6")));
+        });
         doubleTapAndWait(windowId(board), bounds, label);
         main(() -> {
             assertEquals(Piece.BPAWN, board.pos.getPiece(sq("c6")));

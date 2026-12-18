@@ -601,7 +601,7 @@
     },
     {
       "id": "android-talkback",
-      "description": "Opt-in TalkBack board moves, game editing, fixed results and opening-book selection",
+      "description": "Opt-in TalkBack board moves, rotation focus, game editing, fixed results and opening-book selection",
       "cwd": "qa",
       "requires": [
         "adb"
@@ -610,7 +610,7 @@
       "depends": [
         "android-build"
       ],
-      "timeout": 450,
+      "timeout": 570,
       "inputs": [
         "qa/conftest.py",
         "qa/android/capability_support.py",
