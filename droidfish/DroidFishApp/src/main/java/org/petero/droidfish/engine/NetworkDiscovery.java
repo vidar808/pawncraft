@@ -30,6 +30,7 @@ import java.net.InetAddress;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -66,6 +67,7 @@ public class NetworkDiscovery {
 
     /** Represents a discovered engine on the network. */
     public static class DiscoveredEngine {
+        private final NsdServiceInfo service;
         public final String name;
         public final String host;
         public final int port;
@@ -73,6 +75,12 @@ public class NetworkDiscovery {
         public final boolean auth;
 
         public DiscoveredEngine(String name, String host, int port, boolean tls, boolean auth) {
+            this(null, name, host, port, tls, auth);
+        }
+
+        private DiscoveredEngine(NsdServiceInfo service, String name, String host, int port,
+                                 boolean tls, boolean auth) {
+            this.service = service;
             this.name = name;
             this.host = host;
             this.port = port;
@@ -140,6 +148,9 @@ public class NetworkDiscovery {
                             engines.remove(e);
                 }
                 mainHandler.post(() -> {
+                    Runnable stop = portWatches.remove(name);
+                    if (stop != null)
+                        stop.run();
                     if (NetworkDiscovery.this.listener != null)
                         NetworkDiscovery.this.listener.onEngineRemoved(name);
                 });
@@ -221,7 +232,7 @@ public class NetworkDiscovery {
                 @Override
                 public void onServiceResolved(NsdServiceInfo info) {
                     try {
-                        addResolved(info);
+                        addResolved(serviceInfo, info);
                     } finally {
                         resolveFinished();
                     }
@@ -234,7 +245,7 @@ public class NetworkDiscovery {
         }
     }
 
-    private void addResolved(NsdServiceInfo info) {
+    private void addResolved(NsdServiceInfo service, NsdServiceInfo info) {
         String name = info.getServiceName();
         InetAddress addr = info.getHost();
         if (addr == null)
@@ -247,7 +258,9 @@ public class NetworkDiscovery {
         boolean tls = "true".equals(getAttr(attrs, "tls"));
         boolean auth = "true".equals(getAttr(attrs, "auth"));
 
-        DiscoveredEngine engine = new DiscoveredEngine(name, host, port, tls, auth);
+        // Keep the original discovery record. Android can reject the normalized
+        // type returned by resolveService when registering for later updates.
+        DiscoveredEngine engine = new DiscoveredEngine(service, name, host, port, tls, auth);
         synchronized (engines) {
             for (DiscoveredEngine e : engines) {
                 if (e.name.equals(name) || (e.host.equals(host) && e.port == port))
@@ -262,8 +275,89 @@ public class NetworkDiscovery {
         });
     }
 
+    // Main thread only. Android may update an existing service without another
+    // onServiceFound. Watch only refused endpoints, for the rest of this search.
+    private final Map<String, Runnable> portWatches = new HashMap<>();
+
+    public void watchPort(String host, int port) {
+        if (Build.VERSION.SDK_INT < 34 || !discovering)
+            return;
+        for (DiscoveredEngine e : engines) {
+            if (e.host.equals(host) && e.port == port && e.service != null &&
+                    !portWatches.containsKey(e.name)) {
+                new PortWatch(e).start();
+                return;
+            }
+        }
+    }
+
+    @android.annotation.TargetApi(34)
+    private final class PortWatch implements NsdManager.ServiceInfoCallback, Runnable {
+        private DiscoveredEngine current;
+
+        PortWatch(DiscoveredEngine engine) {
+            current = engine;
+        }
+
+        void start() {
+            try {
+                nsdManager.registerServiceInfoCallback(current.service, mainHandler::post, this);
+                portWatches.put(current.name, this);
+            } catch (IllegalArgumentException | IllegalStateException e) {
+                Log.w(TAG, "Cannot watch service", e);
+            }
+        }
+
+        @Override public void onServiceUpdated(NsdServiceInfo info) {
+            if (portWatches.get(current.name) != this || info.getPort() == current.port ||
+                    info.getPort() < 1 || info.getPort() > 65535)
+                return;
+            for (InetAddress address : info.getHostAddresses()) {
+                if (current.host.equals(address.getHostAddress())) {
+                    updatePort(info);
+                    return;
+                }
+            }
+        }
+
+        private void updatePort(NsdServiceInfo info) {
+            synchronized (engines) {
+                int index = engines.indexOf(current);
+                if (index < 0)
+                    return; // The original announcement was withdrawn.
+                Map<String, byte[]> attrs = info.getAttributes();
+                current = new DiscoveredEngine(current.service, current.name, current.host, info.getPort(),
+                        "true".equals(getAttr(attrs, "tls")), "true".equals(getAttr(attrs, "auth")));
+                engines.set(index, current);
+            }
+        }
+
+        @Override public void onServiceLost() {
+            // The discovery listener handles removal.
+        }
+
+        @Override public void onServiceInfoCallbackRegistrationFailed(int errorCode) {
+            if (portWatches.get(current.name) == this)
+                portWatches.remove(current.name);
+            Log.w(TAG, "Service watch failed: " + errorCode);
+        }
+
+        @Override public void onServiceInfoCallbackUnregistered() {}
+
+        @Override public void run() {
+            try {
+                nsdManager.unregisterServiceInfoCallback(this);
+            } catch (IllegalArgumentException e) {
+                Log.w(TAG, "Cannot stop service watch", e);
+            }
+        }
+    }
+
     /** Stop discovering services. */
     public void stopDiscovery() {
+        for (Runnable stop : portWatches.values())
+            stop.run();
+        portWatches.clear();
         synchronized (resolveQueue) {
             resolveQueue.clear();
         }

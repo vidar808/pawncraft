@@ -789,8 +789,10 @@ public class NetworkEngineConfig extends AppCompatActivity {
             // A server with multiple engine ports must get at most one code attempt.
             if (error.problem != ServerLink.Problem.REFUSED)
                 contacted.add(server.host);
-            else if (results == null)
+            else if (results == null) {
+                search.watchPort(server.host, server.port);
                 progress.setMessage(getString(R.string.pair_code_refreshing));
+            }
             if (failure == null || failure.problem == ServerLink.Problem.REFUSED ||
                     rank(error.problem) > rank(failure.problem))
                 failure = error;

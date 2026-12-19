@@ -34,7 +34,8 @@ GROUPS = {
     "pairing": {"PairByCodeTest": [
         "codeLeadsFromTheBoardToAnEngineThatPlays", "wrongCodeCanBeCorrected", "codeNeedsSixDigits",
         "serverWithoutACodeSaysSo", "serverIsFoundOnTheNetwork", "noServerOnTheNetworkAsksForTheAddress",
-        "serverChangesPortDuringDiscovery", "retiredPortOffersManualPairing",
+        "serverChangesPortDuringDiscovery", "restartKeepsServiceName",
+        "retiredPortOffersManualPairing",
         "cancellingDiscoveryIgnoresLaterAnnouncements", "closingSettingsStopsPairing",
     ]},
 }

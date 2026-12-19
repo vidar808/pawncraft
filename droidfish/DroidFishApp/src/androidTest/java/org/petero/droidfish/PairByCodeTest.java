@@ -119,17 +119,19 @@ public class PairByCodeTest {
     }
 
     private void awaitText(int text, int seconds, boolean dialog) throws Exception {
-        await("shown: " + context.getString(text), seconds, () -> {
-            try {
-                if (dialog)
-                    onView(withText(text)).inRoot(isDialog()).check(matches(isDisplayed()));
-                else
-                    onView(withText(text)).check(matches(isDisplayed()));
-                return true;
-            } catch (RuntimeException | AssertionError e) {
-                return false;
-            }
-        });
+        await("shown: " + context.getString(text), seconds, () -> textVisible(text, dialog));
+    }
+
+    private boolean textVisible(int text, boolean dialog) {
+        try {
+            if (dialog)
+                onView(withText(text)).inRoot(isDialog()).check(matches(isDisplayed()));
+            else
+                onView(withText(text)).check(matches(isDisplayed()));
+            return true;
+        } catch (RuntimeException | AssertionError e) {
+            return false;
+        }
     }
 
     /** Choose Enter Code and type into its dialog. */
@@ -208,8 +210,12 @@ public class PairByCodeTest {
         private int registrationError = -1, removalError = -1;
 
         Announcement(int port) throws InterruptedException {
+            this(port, "QA-Chess-" + port);
+        }
+
+        Announcement(int port, String name) throws InterruptedException {
             NsdServiceInfo service = new NsdServiceInfo();
-            service.setServiceName("QA-Chess-" + port);
+            service.setServiceName(name);
             service.setServiceType(NetworkDiscovery.serviceType);
             service.setPort(port);
             manager.registerService(service, NsdManager.PROTOCOL_DNS_SD, this);
@@ -266,6 +272,25 @@ public class PairByCodeTest {
                 await("paired on the replacement port", 15, () -> paired.isFile() && activity.isDestroyed());
                 assertEquals(4, server.pairingTries);
             }
+        }
+    }
+
+    @Test public void restartKeepsServiceName() throws Exception {
+        String name = "QA-Chess-Stable";
+        try (Announcement stale = new Announcement(retiredPort(), name)) {
+            openSettings();
+            enterCode(CODE, "");
+            awaitText(R.string.pair_code_refreshing, 8, true);
+        }
+        try (Announcement live = new Announcement(server.port(), name)) {
+            if (android.os.Build.VERSION.SDK_INT < 34 && !paired.isFile()) {
+                // Older Android versions may only report the initial resolution.
+                await("paired or offered manual entry", 15, () -> paired.isFile() ||
+                        textVisible(R.string.pair_code_port_changed, true));
+            } else {
+                await("paired after restart", 15, () -> paired.isFile() && activity.isDestroyed());
+            }
+            assertEquals(paired.isFile() ? 4 : 5, server.pairingTries);
         }
     }
 
