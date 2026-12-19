@@ -21,7 +21,7 @@ import javax.net.ssl.SSLSocket;
 /** A chess server on the loopback interface, as chess.py behaves with one port for
  *  all engines. With "relay" set it is a relay with this server behind it. */
 public final class FakeChessServer implements AutoCloseable {
-    public String token = "";
+    public volatile String token = "";
     public String keyStore = "";            // Use TLS with this certificate
     /** Close this many connections when the first data comes, as chess.py does
      *  with clients that do not start TLS. */
@@ -38,6 +38,31 @@ public final class FakeChessServer implements AutoCloseable {
     public String pairingFingerprint = "";
     public volatile int pairingTries = 5;
     public final List<String> received = Collections.synchronizedList(new ArrayList<>());
+
+    /** Drop the socket on this many searches, then answer with reply if set. */
+    public volatile int dropSearches;
+    public volatile String reply = "";
+
+    /** Let the test control the first search on an open socket. */
+    public volatile boolean holdFirstSearch;
+    public volatile boolean answerPings;
+    public volatile boolean legacyProbes;
+    public volatile int searchProbes;
+    private volatile Socket heldSearch;
+
+    public boolean hasHeldSearch() {
+        return heldSearch != null;
+    }
+
+    public void sendToHeldSearch(String line) throws IOException {
+        send(heldSearch, line);
+    }
+
+    /** Disconnect existing clients without stopping the listening socket. */
+    public void disconnectPlayers() throws IOException {
+        for (Socket s : clients.toArray(new Socket[0]))
+            s.close();
+    }
 
     private final ServerSocket socket;
     private final Thread acceptor;
@@ -92,8 +117,7 @@ public final class FakeChessServer implements AutoCloseable {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }
-        for (Socket s : clients.toArray(new Socket[0]))
-            s.close();
+        disconnectPlayers();
     }
 
     public static String fingerprint(String keyStore) throws Exception {
@@ -202,7 +226,7 @@ public final class FakeChessServer implements AutoCloseable {
         if (token.isEmpty()) {
             send(s, "info string Chess-UCI-Server auth disabled");
         } else {
-            send(s, "AUTH_REQUIRED");
+            send(s, holdFirstSearch && !legacyProbes ? "AUTH_REQUIRED protocol=2 caps=ping" : "AUTH_REQUIRED");
             String login = in.readLine();
             received.add(login);
             if (login != null && login.startsWith("PAIR ") && pairingCode != null) {
@@ -217,7 +241,10 @@ public final class FakeChessServer implements AutoCloseable {
         }
         for (String line; (line = in.readLine()) != null; ) {
             received.add(line);
-            if (line.equals("ENGINE_LIST")) {
+            if (line.equals("PING")) {
+                if (s != heldSearch || answerPings)
+                    send(s, "PONG");
+            } else if (line.equals("ENGINE_LIST")) {
                 for (String engine : engines)
                     send(s, "ENGINE " + engine);
                 send(s, "ENGINES_END");
@@ -231,9 +258,24 @@ public final class FakeChessServer implements AutoCloseable {
                     return;
             } else if (line.equals("uci")) {
                 send(s, "id name Test engine 1");
+                if (!reply.isEmpty())
+                    send(s, "option name Style type spin default 0 min 0 max 100");
                 send(s, "uciok");
             } else if (line.equals("isready")) {
-                send(s, "readyok");
+                // Prove support on the initial trial. The test controls later replies.
+                if (s != heldSearch || !legacyProbes || ++searchProbes == 1)
+                    send(s, "readyok");
+            } else if (line.startsWith("go ")) {
+                if (holdFirstSearch && heldSearch == null) {
+                    heldSearch = s;
+                    continue;
+                }
+                if (dropSearches > 0) {
+                    dropSearches--;
+                    return;
+                }
+                if (!reply.isEmpty())
+                    send(s, "bestmove " + reply);
             } else if (line.equals("quit")) {
                 return;
             }

@@ -19,12 +19,29 @@ public class ClockAndRetryTest {
     @Test
     public void retryBudgetBacksOffAndLimits() {
         RetryBudget b = new RetryBudget(3, 120000, 1000);
-        assertEquals(1000, b.nextDelay(0));
-        assertEquals(2000, b.nextDelay(10));
-        assertEquals(4000, b.nextDelay(20));
-        assertEquals(-1, b.nextDelay(30));        // Budget used up
-        assertEquals(-1, b.nextDelay(120000));    // Oldest entry still inside window
-        assertEquals(1000 << 2, b.nextDelay(120001)); // First entry expired: one slot free
+        for (int n = 0; n < 3; n++) {
+            RetryBudget.Attempt a = b.schedule(n * 10);
+            assertEquals(n + 1, a.number);
+            assertEquals(1000 << n, a.delayMs);
+            assertTrue(b.start(a, n * 10));
+        }
+        assertNull(b.schedule(30));
+        assertNull(b.schedule(120000));           // Oldest entry still inside window
+        assertEquals(4000, b.schedule(120001).delayMs);
+    }
+
+    @Test public void onlyTheCurrentRetryCanSpendOneAttempt() {
+        RetryBudget b = new RetryBudget(3, 120000, 1000);
+        RetryBudget.Attempt cancelled = b.schedule(0);
+        b.cancel();
+        assertFalse(b.start(cancelled, 1000));
+        RetryBudget.Attempt stale = b.schedule(1100);
+        RetryBudget.Attempt current = b.schedule(1200);
+        assertEquals(1, current.number);
+        assertFalse(b.start(stale, 2100));
+        assertTrue(b.start(current, 2200));
+        assertFalse(b.start(current, 2200));
+        assertEquals(2, b.schedule(2201).number);
     }
 
     @Test

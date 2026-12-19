@@ -47,6 +47,8 @@ public class ConnectionTest extends AppCompatActivity {
     public static final String EXTRA_PROFILE = "profile";
     /** True just after pairing: offers to play with the engine. */
     public static final String EXTRA_PAIRED = "paired";
+    /** A successful check will restart the current game's engine. */
+    public static final String EXTRA_RESUME = "resume";
     /** With RESULT_OK: true if the user wants to play with the engine. */
     public static final String EXTRA_USE = "use";
     /** With RESULT_REVIEW_CERTIFICATE: fingerprint of the server's certificate. */
@@ -83,6 +85,7 @@ public class ConnectionTest extends AppCompatActivity {
     private Button use;
     private Button fix;
     private Button again;
+    private Button close;
 
     @Override
     protected void attachBaseContext(Context newBase) {
@@ -116,12 +119,11 @@ public class ConnectionTest extends AppCompatActivity {
         }
         profile = NetworkProfile.parse(lines);
 
-        setResult(RESULT_CANCELED, result());
         use.setOnClickListener(v -> {
             setResult(RESULT_OK, result().putExtra(EXTRA_USE, true));
             finish();
         });
-        findViewById(R.id.conn_close).setOnClickListener(v -> finish());
+        close = findViewById(R.id.conn_close);
         again.setOnClickListener(v -> startTest());
         startTest();
     }
@@ -138,6 +140,10 @@ public class ConnectionTest extends AppCompatActivity {
     }
 
     private void startTest() {
+        // Closing a new test before it finishes must not reuse an earlier success.
+        setResult(RESULT_CANCELED, result());
+        close.setText(R.string.conn_close);
+        close.setOnClickListener(v -> finish());
         results.clear();
         engineResult = null;
         PhoneNetwork phone = PhoneNetwork.current();
@@ -213,7 +219,16 @@ public class ConnectionTest extends AppCompatActivity {
             again.setEnabled(true);
         }
         if (ready) {
-            setResult(RESULT_OK, result());
+            if (getIntent().getBooleanExtra(EXTRA_RESUME, false)) {
+                // Back returns to the interrupted turn without starting a search.
+                close.setText(R.string.conn_resume_game);
+                close.setOnClickListener(v -> {
+                    setResult(RESULT_OK, result());
+                    finish();
+                });
+            } else {
+                setResult(RESULT_OK, result());
+            }
             summary.setText(R.string.conn_ready);
             summary.setTextColor(GOOD);
             show(detail, getString(R.string.conn_ready_detail, engineResult.name));

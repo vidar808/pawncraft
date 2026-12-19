@@ -111,9 +111,12 @@ public class ChessBoardPlay extends AccessibleChessBoard {
             return;
         int wrap = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED);
         toolbar.measure(widthSpec, wrap);
-        status.measure(widthSpec, wrap);
-        int statusHeight = Math.max(status.getMeasuredHeight(), 2 * status.getLineHeight()
-                + status.getCompoundPaddingTop() + status.getCompoundPaddingBottom());
+        // Size from the font, independent of what happens to be on the turn line.
+        // Extra lines wrap into the space below the controls.
+        Paint.FontMetricsInt font = status.getPaint().getFontMetricsInt();
+        int statusHeight = 2 * status.getLineHeight() + font.ascent - font.top
+                + font.bottom - font.descent + status.getCompoundPaddingTop()
+                + status.getCompoundPaddingBottom();
         int available = MeasureSpec.getSize(heightSpec) - toolbar.getMeasuredHeight()
                 - statusHeight - 2 * moves.getLineHeight() - evalBarSpace(false);
         setMeasuredDimension(MeasureSpec.getSize(widthSpec), Math.max(0, Math.min(getMeasuredHeight(), available)));

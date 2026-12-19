@@ -17,6 +17,19 @@ GROUPS = {
     "recovery": {"ConnectionTestTest": [
         "importedConnectionIsTestedThenUsed", "pairedEngineIsNotUsedUnlessChosen",
         "repeatedFailureKeepsItsMessage", "failedGameLeadsToTheTestAndResumes",
+        "interruptedTurnResumesFromSamePosition", "disconnectWhileThinkingKeepsPlayersMove",
+        "interruptedTurnCanBeResumedAfterLastRetry", "refusalDuringRetryKeepsSpecificAdvice",
+        "changingModeCancelsThePendingRetry", "forceMoveOnceUntilReplyAcrossRotation",
+        "forceMoveWaitsForPonderHit",
+        "replacingForcedSearchIgnoresItsReply", "droppedForcedSearchReturnsToNormalPlay",
+    ]},
+    "silence": {"ConnectionTestTest": [
+        "silentSocketChecksBeforeRetrying", "latePongRestoresSameSearch",
+        "promptPongKeepsThinking", "leavingAnalysisClearsConnectionCheck",
+    ]},
+    "probes": {"ConnectionTestTest": [
+        "forceMoveKeepsCheckUntilContact", "promptAndLateReadyokKeepSameSearch",
+        "unansweredProbeSurvivesRotationAndRetries",
     ]},
     "pairing": {"PairByCodeTest": [
         "codeLeadsFromTheBoardToAnEngineThatPlays", "wrongCodeCanBeCorrected", "codeNeedsSixDigits",

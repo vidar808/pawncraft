@@ -2403,7 +2403,7 @@ async def client_handler(reader, writer, engine_path, log_file, engine_name,
 
     inactivity_timeout = config.get("inactivity_timeout", 900)
     heartbeat_interval = config.get("heartbeat_time", 300)
-    last_activity_time = time.time()
+    last_activity_time = time.monotonic()
     searching = False  # True between "go" and "bestmove"
     search_serial = 0  # Counts the go commands, for max_search_seconds
     max_search = config.get("max_search_seconds", 0) or 0
@@ -2420,15 +2420,28 @@ async def client_handler(reader, writer, engine_path, log_file, engine_name,
         # Client input, engine output and a running search all count as
         # activity, so a silent "go infinite" analysis is not cut off.
         while True:
-            await asyncio.sleep(min(60, inactivity_timeout))
-            if searching:
+            remaining = inactivity_timeout
+            if not searching:
+                remaining -= time.monotonic() - last_activity_time
+            if remaining > 0:
+                await asyncio.sleep(min(60, remaining))
                 continue
-            if time.time() - last_activity_time > inactivity_timeout:
-                logging.warning(f"Connection to {client_ip} closed due to inactivity")
-                notify_client(writer, f"closing after {int(inactivity_timeout)} seconds "
-                                      f"without activity")
-                writer.close()
-                return
+
+            # After a stall the timer can run before pending reads or even
+            # before the next heartbeat. Yield to the readers. If a heartbeat
+            # is due, allow one interval (at most a second) for its reply.
+            # Only actual input or output can renew the idle period.
+            observed = last_activity_time
+            grace = (min(1, heartbeat_interval)
+                     if heartbeat_interval <= inactivity_timeout else 0)
+            await asyncio.sleep(grace)
+            if searching or last_activity_time != observed:
+                continue
+            logging.warning(f"Connection to {client_ip} closed due to inactivity")
+            unit = "second" if inactivity_timeout == 1 else "seconds"
+            notify_client(writer, f"closing after {inactivity_timeout} {unit} without activity")
+            writer.close()
+            return
 
     async def limit_search(serial):
         # max_search_seconds: the engine answers "stop" with its best move, so
@@ -2530,6 +2543,7 @@ async def client_handler(reader, writer, engine_path, log_file, engine_name,
             if config["detailed_log_verbosity"]:
                 logging.debug(f"Engine -> Client: {decoded}")
             if "uciok" in decoded:
+                last_activity_time = time.monotonic()
                 got_uciok = True
                 break
 
@@ -2579,7 +2593,7 @@ async def client_handler(reader, writer, engine_path, log_file, engine_name,
                     if not data:
                         break
 
-                    last_activity_time = time.time()
+                    last_activity_time = time.monotonic()
                     client_data = data.decode(errors="replace").strip()
                     commands = client_data.split('\n')
 
@@ -2658,7 +2672,7 @@ async def client_handler(reader, writer, engine_path, log_file, engine_name,
                     # Replies to our heartbeat count too, so that a player who
                     # thinks for a long time stays connected. Clients that are
                     # gone are found by TCP, see detect_vanished_client().
-                    last_activity_time = time.time()
+                    last_activity_time = time.monotonic()
                     decoded = data.decode(errors="replace").strip()
                     if decoded == "readyok" and heartbeat_pending > 0:
                         heartbeat_pending -= 1  # reply to our heartbeat

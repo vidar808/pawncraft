@@ -43,6 +43,14 @@ public interface GUIInterface {
         public boolean ponder = false;
         public boolean thinking = false;
         public boolean analyzing = false;
+        public boolean moveRequested;
+        public boolean checkingConnection;
+        public int reconnectAttempt, reconnectLimit;
+        public boolean reconnectStopped;
+
+        boolean hasEngineNotice() {
+            return moveRequested || checkingConnection || reconnectAttempt > 0 || reconnectStopped;
+        }
     }
 
     /** Set the status text. */
@@ -92,6 +100,9 @@ public interface GUIInterface {
 
     /** Report UCI engine error message. */
     void reportEngineError(String errMsg);
+
+    /** Dismiss an error for a connection that is no longer current. */
+    void clearEngineError();
 
     /** Report that automatic restarts after engine loss have stopped. */
     void reportEngineRecoveryFailed();

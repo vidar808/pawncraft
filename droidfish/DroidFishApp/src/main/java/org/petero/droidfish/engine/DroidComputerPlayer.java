@@ -109,6 +109,7 @@ public class DroidComputerPlayer {
 
         boolean isSearch;       // True if regular search or ponder search
         boolean isAnalyze;      // True if analysis search
+        boolean moveRequested;  // "stop" sent, but this search's move still counts
         int wTime;              // White remaining time, milliseconds
         int bTime;              // Black remaining time, milliseconds
         int wInc;               // White time increment per move, milliseconds
@@ -242,6 +243,12 @@ public class DroidComputerPlayer {
     private EngineState engineState = new EngineState();
     private SearchRequest searchRequest = null;
     private Thread engineMonitor;
+    private int engineInstance;
+
+    /** An engine can report an error from its own thread after being replaced. */
+    public synchronized boolean sameEngineInstance(int instance) {
+        return engineInstance == instance;
+    }
 
     /** Constructor. Starts engine process if not already started. */
     public DroidComputerPlayer(SearchListener listener) {
@@ -568,13 +575,15 @@ public class DroidComputerPlayer {
 
     /** Tell engine to stop searching. */
     public final synchronized boolean stopSearch() {
+        boolean stopSent = searchRequest != null && searchRequest.moveRequested;
         searchRequest = null;
         pendingBookRequest = null;
         switch (engineState.state) {
         case SEARCH:
         case PONDER:
         case ANALYZE:
-            uciEngine.writeLineToEngine("stop");
+            if (!stopSent)
+                uciEngine.writeLineToEngine("stop");
             engineState.setState(MainState.STOP_SEARCH);
             return true;
         default:
@@ -582,10 +591,14 @@ public class DroidComputerPlayer {
         }
     }
 
-    /** Tell engine to move now. */
-    public void moveNow() {
-        if (engineState.state == MainState.SEARCH)
-            uciEngine.writeLineToEngine("stop");
+    /** Ask once for the active search's best move. A queued search has no move yet. */
+    public synchronized boolean moveNow(int id) {
+        if (engineState.state != MainState.SEARCH || engineState.searchId != id ||
+                !sameSearchId(id) || searchRequest.moveRequested)
+            return false;
+        uciEngine.writeLineToEngine("stop");
+        searchRequest.moveRequested = true;
+        return true;
     }
 
     /** Return true if current search job is equal to id. */
@@ -593,10 +606,18 @@ public class DroidComputerPlayer {
         return (searchRequest != null) && (searchRequest.searchId == id);
     }
 
+    /** A queued replacement search must not inherit the old connection status. */
+    public synchronized boolean checkingConnection(int id) {
+        return engineState.searchId == id && sameSearchId(id) &&
+               (engineState.state == MainState.SEARCH || engineState.state == MainState.ANALYZE) &&
+               uciEngine instanceof NetworkEngine && ((NetworkEngine)uciEngine).checkingConnection();
+    }
+
     /** Type of search the engine is currently requested to perform. */
     public enum SearchType {
         NONE,
         SEARCH,
+        MOVE_REQUESTED,
         PONDER,
         ANALYZE
     }
@@ -610,7 +631,7 @@ public class DroidComputerPlayer {
         if (!searchRequest.isSearch)
             return SearchType.NONE;
         if (searchRequest.ponderMove == null)
-            return SearchType.SEARCH;
+            return searchRequest.moveRequested ? SearchType.MOVE_REQUESTED : SearchType.SEARCH;
         else
             return SearchType.PONDER;
     }
@@ -733,13 +754,17 @@ public class DroidComputerPlayer {
         myAssert(searchRequest != null);
 
         engineName = "Computer";
+        int instance = ++engineInstance;
         uciEngine = UCIEngineBase.getEngine(searchRequest.engine,
                                             engineOptions,
                 errMsg -> {
                     if (errMsg == null)
                         errMsg = "";
-                    listener.reportEngineError(errMsg);
+                    listener.reportEngineError(instance, errMsg);
                 });
+        if (uciEngine instanceof NetworkEngine)
+            ((NetworkEngine)uciEngine).setConnectionStatusListener(
+                    () -> listener.notifyConnectionStatusChanged(instance));
         uciEngine.initialize();
 
         final UCIEngine uci = uciEngine;
@@ -815,8 +840,8 @@ public class DroidComputerPlayer {
             shutdownEngine();
         }
         // Outside the lock: the listener may post work that takes the controller lock.
-        if (lostId >= 0 && !forGood)
-            listener.notifyEngineLost(lostId);
+        if (lostId >= 0)
+            listener.notifyEngineLost(lostId, uci instanceof NetworkEngine, !forGood);
     }
 
     /** Process one line of data from the engine. */
@@ -847,8 +872,12 @@ public class DroidComputerPlayer {
         }
         case WAIT_READY: {
             if ("readyok".equals(s)) {
+                SearchRequest ready = searchRequest;
                 engineState.setState(MainState.IDLE);
                 handleIdleState();
+                if (ready != null && uci instanceof NetworkEngine && uci == uciEngine &&
+                        engineState.state != MainState.WAIT_READY)
+                    listener.notifyNetworkEngineReady(ready.searchId);
             }
             break;
         }

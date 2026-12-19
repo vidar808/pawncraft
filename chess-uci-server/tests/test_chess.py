@@ -23,6 +23,7 @@ import ssl
 import sys
 import tempfile
 import time
+from contextlib import asynccontextmanager
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -3340,6 +3341,20 @@ class TestMaxConnections:
         assert chess.active_engine_clients == 0
 
 
+@asynccontextmanager
+async def _idle_client(engine, server_env, heartbeat_time=0.2, inactivity_timeout=1):
+    cfg = _integration_config(heartbeat_time=heartbeat_time, inactivity_timeout=inactivity_timeout)
+    server, port = await _start_test_server(engine, cfg)
+    async with server:
+        client = await _Client.connect(port)
+        try:
+            await client.handshake()
+            yield client
+        finally:
+            await client.close()
+            await server_env.shutdown_all()
+
+
 class TestEngineLifetime:
     """Bugs: engine outlived its client; client outlived its engine;
     silent analysis hit the inactivity timeout; heartbeat readyok leaked."""
@@ -3421,6 +3436,75 @@ class TestEngineLifetime:
         finally:
             server.close()
             await server_env.shutdown_all()
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("interval", [0.2, 1])
+    async def test_overdue_heartbeat_after_server_pause(self, fake_engine, server_env, interval):
+        async with _idle_client(fake_engine, server_env, heartbeat_time=interval) as c:
+            # Deliberately suspend this test's event loop. Both the heartbeat
+            # and the inactivity check will be overdue when it resumes.
+            time.sleep(1.1)
+            # No input from the player, no leaked heartbeat or idle notice.
+            with pytest.raises(asyncio.TimeoutError):
+                await asyncio.wait_for(c.r.readline(), timeout=interval + 0.3)
+            await c.send("isready")
+            assert await c.read_until(lambda line: line == "readyok") == ["readyok"]
+            await c.send("go depth 1")
+            lines = await c.read_until(lambda line: line.startswith("bestmove"))
+            assert "readyok" not in lines
+            assert lines[-1] == "bestmove e2e4"
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("command", [b"uci\n", b"isready\n"])
+    async def test_engine_can_reply_during_server_pause(self, fake_engine, server_env,
+                                                        monkeypatch, command):
+        start = server_env.start_private
+        paused = asyncio.Event()
+
+        async def start_engine(path):
+            proc = await start(path)
+            write = proc.stdin.write
+
+            def pause_after_write(data):
+                write(data)
+                if data == command:
+                    proc.stdin.write = write
+                    # The subprocess can answer, but the server cannot read it yet.
+                    time.sleep(1.1)
+                    paused.set()
+
+            proc.stdin.write = pause_after_write
+            return proc
+
+        monkeypatch.setattr(server_env, "start_private", start_engine)
+        async with _idle_client(fake_engine, server_env) as c:
+            await asyncio.wait_for(paused.wait(), timeout=3)
+            with pytest.raises(asyncio.TimeoutError):
+                await asyncio.wait_for(c.r.readline(), timeout=0.5)
+            await c.send("go depth 1")
+            assert "bestmove e2e4" in await c.read_until(lambda line: line.startswith("bestmove"))
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("timeout, duration", [(1, "1 second"), (1.5, "1.5 seconds")])
+    async def test_unanswered_heartbeats_do_not_prevent_expiry(self, tmp_path, server_env,
+                                                              timeout, duration):
+        engine = tmp_path / "silent_engine"
+        engine.write_text(f"#!{sys.executable}\n" + FAKE_ENGINE.replace(
+            'print("readyok", flush=True)', 'pass'))
+        engine.chmod(0o755)
+        async with _idle_client(str(engine), server_env, inactivity_timeout=timeout) as c:
+            line = await asyncio.wait_for(c.r.readline(), timeout=3)
+            expected = f"info string server: closing after {duration} without activity"
+            assert line.decode().strip() == expected
+            assert await asyncio.wait_for(c.r.readline(), timeout=1) == b""
+
+    @pytest.mark.asyncio
+    async def test_idle_expiry_ignores_wall_clock_changes(self, fake_engine, server_env):
+        async with _idle_client(fake_engine, server_env, heartbeat_time=0) as c:
+            # Only change the server's view of civil time, never the host clock.
+            with patch.object(chess, "time", wraps=time) as clock:
+                clock.time.side_effect = lambda: time.time() - 3600
+                assert await c.is_eof(timeout=3)
 
     @pytest.mark.asyncio
     async def test_inactivity_does_not_interrupt_a_silent_search(self, fake_engine,
