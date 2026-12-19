@@ -31,6 +31,7 @@ import org.petero.droidfish.activities.util.ChessBoardEdit;
 import org.petero.droidfish.gamelogic.Piece;
 import org.petero.droidfish.gamelogic.TextIO;
 import org.petero.droidfish.view.ChessBoard;
+import org.petero.droidfish.view.MoveListView;
 
 import static org.junit.Assert.*;
 
@@ -98,6 +99,33 @@ public class TalkBackBoardTest extends BoardTestFixture {
             rotateActivity();
             checkGameActions();
             navigateHistory();
+        });
+    }
+
+    @Test public void lateWindowTransitionKeepsExploredVariation() throws Exception {
+        withTalkBack(() -> {
+            String label = exploreVariation();
+            main(this::rebuildBoard);
+            instrumentation.waitForIdleSync();
+            Rect bounds = moveBounds(label);
+            awaitExploration(windowId(board), bounds, label);
+            // The old window can still report focus when the new views attach.
+            // Deliver its loss and return only after the first restore, then
+            // simulate TalkBack picking the first cell in the returning window.
+            main(() -> {
+                MoveListView moves = activity.findViewById(R.id.moveList);
+                moves.onWindowFocusChanged(false);
+                moves.onWindowFocusChanged(true);
+                assertTrue(board.getAccessibilityNodeProvider().performAction(sq("a8"),
+                        AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null));
+                assertEquals(sq("a8"), board.accessibilityFocus());
+            });
+            // Let the service consume the injected event before querying its focus.
+            awaitAccessibilityIdle();
+            awaitExploration(windowId(board), bounds, label);
+            main(() -> assertEquals(Piece.BPAWN, board.pos.getPiece(sq("e5"))));
+            doubleTapAndWait(windowId(board), bounds, label);
+            main(() -> assertEquals(Piece.BPAWN, board.pos.getPiece(sq("c6"))));
         });
     }
 

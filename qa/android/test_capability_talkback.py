@@ -9,6 +9,7 @@ GROUPS = {
     "rotation": {"TalkBackBoardTest": [
         "talkBackKeepsDestinationSeparateFromSelection",
         "talkBackKeepsVariationAfterClockMenuAndRotation",
+        "lateWindowTransitionKeepsExploredVariation",
         "newerSquareWinsDuringConsecutiveRebuilds",
     ]},
     "headers": {"TalkBackBoardTest": ["talkBackCanExploreTheFixedHeaderResult"]},

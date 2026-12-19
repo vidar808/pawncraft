@@ -29,19 +29,22 @@ final class ExplorationRestore<T> implements Runnable {
     private View content;
     private InitialFocusListener listener;
     private T pending;
-    private boolean rotation;
+    // A replacement view can initially inherit focus from the outgoing window.
+    // Its fallback is provisional until a late focus loss, new input or expiry.
+    private enum Stage { REDRAW, INITIAL, RESTORING, PROVISIONAL, FINAL }
+    private Stage stage;
 
     ExplorationRestore(View host, Action<T> action) {
         this.host = host;
         this.action = action;
     }
 
-    T pending() { return pending; }
+    T pending() { return stage == Stage.PROVISIONAL ? null : pending; }
 
     void schedule(T target, boolean rotating) {
         cancel();
         pending = target;
-        rotation = rotating;
+        stage = rotating ? Stage.INITIAL : Stage.REDRAW;
         if (rotating) {
             if (!observeInitialFocus()) {
                 cancel();
@@ -98,8 +101,13 @@ final class ExplorationRestore<T> implements Runnable {
     }
 
     void focusAssigned(boolean initial) {
+        // The provider sends its own focus event synchronously during restore.
         if (pending == null) return;
-        if (!initial) {
+        if (stage == Stage.RESTORING) {
+            stage = Stage.PROVISIONAL;
+            return;
+        }
+        if (!initial || stage == Stage.PROVISIONAL) {
             cancel();
         } else if (host.hasWindowFocus()) {
             host.removeCallbacks(this);
@@ -109,10 +117,12 @@ final class ExplorationRestore<T> implements Runnable {
 
     void windowFocusChanged(boolean focused) {
         if (pending == null) return;
-        if (!rotation) {
+        if (stage == Stage.REDRAW) {
             cancel();
             return;
         }
+        if (!focused) stage = Stage.FINAL;
+        if (stage == Stage.PROVISIONAL) return;
         host.removeCallbacks(this);
         host.removeCallbacks(expire);
         host.postDelayed(expire, focused ? EXPIRY_MS : WINDOW_RETURN_MS);
@@ -136,8 +146,20 @@ final class ExplorationRestore<T> implements Runnable {
             return;
         }
         T target = pending;
-        cancel();
-        if (target != null && host.isShown() && host.hasWindowFocus())
+        if (target == null || !host.isShown() || !host.hasWindowFocus()) {
+            cancel();
+            return;
+        }
+        if (stage == Stage.INITIAL) {
+            // Keep only the existing expiry and listener. A real loss/return
+            // may clear this focus and will schedule one final handoff.
+            stage = Stage.RESTORING;
             action.restore(target);
+            // A no-op or rejected action produced no focus to recover.
+            if (stage == Stage.RESTORING) cancel();
+        } else {
+            cancel();
+            action.restore(target);
+        }
     }
 }

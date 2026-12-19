@@ -9,6 +9,7 @@ import org.junit.Test;
 import java.util.ArrayList;
 import java.util.List;
 
+import static java.util.Arrays.asList;
 import static java.util.Collections.singletonList;
 import static org.junit.Assert.*;
 import static org.mockito.Mockito.*;
@@ -18,7 +19,13 @@ public class ExplorationRestoreTest {
     private final View host = mock(View.class);
     private final List<Runnable> queue = new ArrayList<>();
     private final List<String> restored = new ArrayList<>();
-    private final ExplorationRestore<String> restore = new ExplorationRestore<>(host, restored::add);
+    private final ExplorationRestore<String> restore = new ExplorationRestore<>(host, this::applyFocus);
+    private boolean reportFocus;
+
+    private void applyFocus(String target) {
+        restored.add(target);
+        if (reportFocus) restore.focusAssigned(false);  // Synchronous provider event.
+    }
 
     @Before public void visibleBoard() {
         when(host.hasWindowFocus()).thenReturn(true);
@@ -70,6 +77,81 @@ public class ExplorationRestoreTest {
         restore.windowFocusChanged(false);
         restore.windowFocusChanged(true);
         assertTrue(queue.isEmpty());
+    }
+
+    @Test public void lateWindowLossClearsAnEarlyFallbackAndAllowsOneFinalRestore() {
+        reportFocus = true;
+        restore.schedule("c6", true);
+        runScheduledRestore();
+        assertNull(restore.pending());
+        assertEquals(1, queue.size());
+        restore.windowFocusChanged(true);  // Duplicate gain must not replay.
+        assertFalse(queue.contains(restore));
+        restore.windowFocusChanged(false);
+        assertEquals("c6", restore.pending());
+        restore.windowFocusChanged(true);
+        restore.focusAssigned(true);       // TalkBack picked a8.
+        runScheduledRestore();
+        assertEquals(asList("c6", "c6"), restored);
+        restore.windowFocusChanged(false);
+        restore.windowFocusChanged(true);
+        assertTrue(queue.isEmpty());
+    }
+
+    @Test public void newFocusOrInputAfterFallbackPreventsReplay() {
+        reportFocus = true;
+        for (boolean initial : new boolean[]{true, false}) {
+            restore.schedule("c6", true);
+            runScheduledRestore();
+            restore.focusAssigned(initial);
+            restore.windowFocusChanged(false);
+            restore.windowFocusChanged(true);
+            assertTrue(queue.isEmpty());
+        }
+        restore.schedule("e2", true);
+        runScheduledRestore();
+        restore.cancel();
+        restore.windowFocusChanged(false);
+        restore.windowFocusChanged(true);
+        assertTrue(queue.isEmpty());
+    }
+
+    @Test public void fallbackWithoutWindowLossKeepsOnlyTheOriginalExpiry() {
+        reportFocus = true;
+        restore.schedule("e2", true);
+        Runnable expiry = queue.get(0);
+        runScheduledRestore();
+        assertEquals(singletonList(expiry), queue);
+        expiry.run();
+        restore.windowFocusChanged(false);
+        restore.windowFocusChanged(true);
+        assertTrue(queue.isEmpty());
+        assertEquals(singletonList("e2"), restored);
+    }
+
+    @Test public void newTargetDuringWindowReturnSupersedesTheEarlyRestore() {
+        reportFocus = true;
+        restore.schedule("c6", true);
+        restore.focusAssigned(true);
+        runScheduledRestore();
+        restore.windowFocusChanged(false);
+        restore.windowFocusChanged(true);
+        restore.focusAssigned(true);
+        restore.focusAssigned(false);  // A newer e4 choice before the quiet period ends.
+        assertNull(restore.pending());
+        assertTrue(queue.isEmpty());
+        assertEquals(singletonList("c6"), restored);
+    }
+
+    @Test public void unconfirmedFallbackCannotReplayAfterDelayedProviderEvent() {
+        restore.schedule("c6", true);
+        runScheduledRestore();
+        assertTrue(queue.isEmpty());
+        restore.focusAssigned(false);
+        restore.windowFocusChanged(false);
+        restore.windowFocusChanged(true);
+        assertTrue(queue.isEmpty());
+        assertEquals(singletonList("c6"), restored);
     }
 
     @Test public void newerInputOrExpiryPreventsLateRestore() {
