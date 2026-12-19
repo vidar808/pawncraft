@@ -27,6 +27,7 @@ import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
@@ -44,6 +45,40 @@ public class GameTreeTest extends TestCase {
     /** Add a move to the game tree, with no comments or annotations. */
     private int addStdMove(GameTree gt, String moveStr) {
         return gt.addMove(moveStr, "", 0, "", "");
+    }
+
+    public void testGameTextBoundaries() throws IOException {
+        int chunk = 65535 / 3;
+        char[] chars = new char[chunk * 2 + 1];
+        Arrays.fill(chars, '棋');
+        String text = new String(chars);
+        for (String value : new String[] { "", text.substring(0, chunk - 1), text.substring(0, chunk),
+                text.substring(0, chunk + 1), text.substring(0, chunk * 2), text,
+                text.substring(0, chunk - 1) + "😀" + (char)0 }) {
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            DataOutputStream out = new DataOutputStream(bytes);
+            GameTree.writeText(out, value);
+            GameTree.writeText(out, "next");
+            DataInputStream in = new DataInputStream(new ByteArrayInputStream(bytes.toByteArray()));
+            assertEquals(value, GameTree.readText(in, Game.STATE_VERSION));
+            assertEquals("next", GameTree.readText(in, Game.STATE_VERSION));
+            assertEquals(0, in.available());
+        }
+    }
+
+    public void testOldFullLengthTextAndMissingContinuation() throws IOException {
+        char[] chars = new char[65535 / 3];
+        Arrays.fill(chars, '棋');
+        String old = new String(chars);
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        new DataOutputStream(bytes).writeUTF(old);
+        byte[] data = bytes.toByteArray();
+        // v5 had exactly one writeUTF per field, even at the byte limit.
+        assertEquals(old, GameTree.readText(new DataInputStream(new ByteArrayInputStream(data)), 5));
+        try {
+            GameTree.readText(new DataInputStream(new ByteArrayInputStream(data)), Game.STATE_VERSION);
+            fail("A full v6 chunk without a terminator is incomplete");
+        } catch (java.io.EOFException expected) { }
     }
 
     public final void testGameTree() throws ChessParseError, IOException {

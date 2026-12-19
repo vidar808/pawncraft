@@ -31,7 +31,8 @@ import org.petero.droidfish.Util;
 import org.petero.droidfish.gamelogic.GameTree.Node;
 
 public class Game {
-    public static final int STATE_VERSION = 5;
+    // v6 allows long text in the tree. The clock and position formats are unchanged.
+    public static final int STATE_VERSION = 6;
 
     boolean pendingDrawOffer;
     public GameTree tree;

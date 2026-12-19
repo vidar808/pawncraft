@@ -613,23 +613,51 @@ public class GameTree {
         }
     }
 
+    // writeUTF permits 65535 bytes. Modified UTF-8 uses at most three bytes
+    // per Java char, including each half of a surrogate pair. In v6 a full
+    // chunk always has a successor, even if the last chunk is empty.
+    private static final int TEXT_CHUNK = 65535 / 3;
+
+    static void writeText(DataOutputStream out, String text) throws IOException {
+        int offset = 0;
+        while (text.length() - offset >= TEXT_CHUNK) {
+            out.writeUTF(text.substring(offset, offset + TEXT_CHUNK));
+            offset += TEXT_CHUNK;
+        }
+        out.writeUTF(text.substring(offset));
+    }
+
+    static String readText(DataInputStream in, int version) throws IOException {
+        String part = in.readUTF();
+        if (version < 6 || part.length() < TEXT_CHUNK)
+            return part;
+        StringBuilder text = new StringBuilder();
+        while (part.length() == TEXT_CHUNK) {
+            text.append(part);
+            part = in.readUTF();
+        }
+        if (part.length() > TEXT_CHUNK)
+            throw new IOException("Invalid game text chunk");
+        return text.append(part).toString();
+    }
+
     /** Serialize to output stream. */
     public final void writeToStream(DataOutputStream dos) throws IOException {
-        dos.writeUTF(event);
-        dos.writeUTF(site);
-        dos.writeUTF(date);
-        dos.writeUTF(round);
-        dos.writeUTF(white);
-        dos.writeUTF(black);
-        dos.writeUTF(TextIO.toFEN(startPos));
-        dos.writeUTF(timeControl);
-        dos.writeUTF(whiteTimeControl);
-        dos.writeUTF(blackTimeControl);
+        writeText(dos, event);
+        writeText(dos, site);
+        writeText(dos, date);
+        writeText(dos, round);
+        writeText(dos, white);
+        writeText(dos, black);
+        writeText(dos, TextIO.toFEN(startPos));
+        writeText(dos, timeControl);
+        writeText(dos, whiteTimeControl);
+        writeText(dos, blackTimeControl);
         int nTags = tagPairs.size();
         dos.writeInt(nTags);
         for (int i = 0; i < nTags; i++) {
-            dos.writeUTF(tagPairs.get(i).tagName);
-            dos.writeUTF(tagPairs.get(i).tagValue);
+            writeText(dos, tagPairs.get(i).tagName);
+            writeText(dos, tagPairs.get(i).tagValue);
         }
         Node.writeToStream(dos, rootNode);
         ArrayList<Integer> pathFromRoot = currentNode.getPathFromRoot();
@@ -641,18 +669,18 @@ public class GameTree {
 
     /** De-serialize from input stream. */
     public final void readFromStream(DataInputStream dis, int version) throws IOException, ChessParseError {
-        event = dis.readUTF();
-        site = dis.readUTF();
-        date = dis.readUTF();
-        round = dis.readUTF();
-        white = dis.readUTF();
-        black = dis.readUTF();
-        startPos = TextIO.readFEN(dis.readUTF());
+        event = readText(dis, version);
+        site = readText(dis, version);
+        date = readText(dis, version);
+        round = readText(dis, version);
+        white = readText(dis, version);
+        black = readText(dis, version);
+        startPos = TextIO.readFEN(readText(dis, version));
         currentPos = new Position(startPos);
-        timeControl = dis.readUTF();
+        timeControl = readText(dis, version);
         if (version >= 2) {
-            whiteTimeControl = dis.readUTF();
-            blackTimeControl = dis.readUTF();
+            whiteTimeControl = readText(dis, version);
+            blackTimeControl = readText(dis, version);
         } else {
             whiteTimeControl = "?";
             blackTimeControl = "?";
@@ -661,12 +689,12 @@ public class GameTree {
         tagPairs.clear();
         for (int i = 0; i < nTags; i++) {
             TagPair tp = new TagPair();
-            tp.tagName = dis.readUTF();
-            tp.tagValue = dis.readUTF();
+            tp.tagName = readText(dis, version);
+            tp.tagValue = readText(dis, version);
             tagPairs.add(tp);
         }
         rootNode = new Node();
-        Node.readFromStream(dis, rootNode);
+        Node.readFromStream(dis, rootNode, version);
         currentNode = rootNode;
         int pathLen = dis.readInt();
         for (int i = 0; i < pathLen; i++)
@@ -1142,7 +1170,7 @@ public class GameTree {
 
         static void writeToStream(DataOutputStream dos, Node node) throws IOException {
             while (true) {
-                dos.writeUTF(node.moveStr);
+                writeText(dos, node.moveStr);
                 if (node.move != null) {
                     dos.writeByte(node.move.from);
                     dos.writeByte(node.move.to);
@@ -1150,11 +1178,11 @@ public class GameTree {
                 } else {
                     dos.writeByte(-1);
                 }
-                dos.writeUTF(node.playerAction);
+                writeText(dos, node.playerAction);
                 dos.writeInt(node.remainingTime);
                 dos.writeInt(node.nag);
-                dos.writeUTF(node.preComment);
-                dos.writeUTF(node.postComment);
+                writeText(dos, node.preComment);
+                writeText(dos, node.postComment);
                 dos.writeInt(node.defaultChild);
                 int nChildren = node.children.size();
                 dos.writeInt(nChildren);
@@ -1167,9 +1195,9 @@ public class GameTree {
             }
         }
 
-        static void readFromStream(DataInputStream dis, Node node) throws IOException {
+        static void readFromStream(DataInputStream dis, Node node, int version) throws IOException {
             while (true) {
-                node.moveStr = dis.readUTF();
+                node.moveStr = readText(dis, version);
                 node.moveStrLocal = node.moveStr;
                 int from = dis.readByte();
                 if (from >= 0) {
@@ -1178,11 +1206,11 @@ public class GameTree {
                     node.move = new Move(from, to, prom);
                     node.ui = new UndoInfo();
                 }
-                node.playerAction = dis.readUTF();
+                node.playerAction = readText(dis, version);
                 node.remainingTime = dis.readInt();
                 node.nag = dis.readInt();
-                node.preComment = dis.readUTF();
-                node.postComment = dis.readUTF();
+                node.preComment = readText(dis, version);
+                node.postComment = readText(dis, version);
                 node.defaultChild = dis.readInt();
                 int nChildren = dis.readInt();
                 if (nChildren == 0)
@@ -1190,7 +1218,7 @@ public class GameTree {
                 for (int i = 1; i < nChildren; i++) {
                     Node child = new Node();
                     child.parent = node;
-                    readFromStream(dis, child);
+                    readFromStream(dis, child, version);
                     node.children.add(child);
                 }
                 Node child = new Node();

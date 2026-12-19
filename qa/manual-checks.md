@@ -61,6 +61,16 @@ Issue / impact / next action:
 Recommended next automation: all time-control selections and engine-specific settings; lifecycle and clock recovery; document-provider failure fixtures; real-device discovery/QR import; accessibility checks. Keep perceptual usability review, rating validation and thermal measurements as separately evidenced work.
 
 
+### DATA-02 walkthrough
+
+Use disposable app data and two debug builds signed with the same certificate. Keep both APK hashes. Record whether this is an in-place replacement at the same version code or a version upgrade.
+
+1. In Two Players choose a nondefault engine. Play 1. e4 e5, annotate e5, undo and play 1... c6 as a variation. Annotate c6 with a different comment and a glyph. Leave c6 selected and let White's clock run. Record both clocks and the selected line.
+2. Press Home and wait for the activity to stop. Record the PID, run `adb -s "$serial" shell am kill app.pawncraft`, and check that the old process exited. Reopen the retained task. Check the active side and clocks, both branches, the annotations and the selected engine. Time spent paused must not count as thinking time.
+3. Background the older build with the annotated game and install the candidate with `adb -s "$serial" install -r "$apk"`. Reopen and check the same details. Pause again and verify recovery after a cold start without a retained task. Do not clear app data between these steps.
+4. On the candidate, repeat with a long comment such as 24,000 copies of 棋 followed by a distinct ending. Check the entire text after recovery. Version 6 stores game text in chunks and reads earlier saves. Earlier builds cannot restore a version 6 snapshot, so keep a separate PGN before downgrading.
+5. Run the `android-ui` history and recovery group. Its blocked-cache test uses a regular file as the cache directory and keeps preferences writable. This checks the fallback when the task cache fails. A failed preference write and total device exhaustion remain separate cases. Use a small disposable filesystem for space tests and keep host disks outside the fixture.
+
 ### DATA-01 walkthrough
 
 Use a disposable collection with two named games, a variation, and a comment. Keep a copy and record its SHA-256. Run `PgnProviderTest` on API 29 or later for controlled provider faults, and `PgnRecoveryTest` for activity results. Test the real system picker separately.

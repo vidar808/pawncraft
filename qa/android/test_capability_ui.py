@@ -31,7 +31,7 @@ GROUPS = {
         "GameContinuityTest": ["editorRecreationKeepsInvalidDraftAndTool"],
         "GameRecoveryTest": [
             "pausedRestorePreservesExactElapsedTime", "laterReplySupersedesOnlyItsOwnSnapshot",
-            "missingOrTruncatedCacheFallsBackToLastGoodPause",
+            "missingOrTruncatedCacheFallsBackToLastGoodPause", "longAnnotatedBranchSurvivesUnavailableCache",
         ],
         "PgnRecoveryTest": [
             "canceledPickersDoNotChangeFileGameOrSaveHash", "wholeFilePickerExportsBothGamesAndKeepsDraft",
