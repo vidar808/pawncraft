@@ -457,6 +457,8 @@ If you are running on battery power, it is recommended that you change settings 
     <string name="pair_code_searching">Looking for the chess server on this network…</string>
     <string name="pair_code_pairing">Pairing with %1$s…</string>
     <string name="pair_code_not_found">No chess server was found on this network. Connect this device to the same Wi-Fi or router as the computer, or type the address of the computer: it is shown next to the code.</string>
+    <string name="pair_code_refreshing">Checking for an updated server address…</string>
+    <string name="pair_code_port_changed">The chess server did not accept a connection at the address found on this network. Check that it is running, then try again or enter its current address and port.</string>
     <string name="pair_code_closed">The server shows no code right now, or the time for the code is over. On the computer, choose “Pair by code” again and type the new code.</string>
     <string name="pair_code_wrong">The code is not right. Check it and try again. After 5 wrong tries the server has to show a new code.</string>
     <string name="pair_code_unsupported">This server cannot pair by code. Update the server on the computer, or scan its QR code.</string>

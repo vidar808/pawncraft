@@ -24,6 +24,9 @@ import org.petero.droidfish.engine.NetworkEngineFiles;
 
 import java.io.File;
 import java.lang.reflect.Method;
+import java.net.ServerSocket;
+import java.net.Socket;
+import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -45,8 +48,7 @@ import static org.junit.Assert.*;
 @RunWith(AndroidJUnit4.class)
 public class PairByCodeTest {
     private static final String CODE = "482913";
-    /** Not the type of real servers, which may be on the network of the device. */
-    private static final String SERVICE_TYPE = "_chess-uci-qa._tcp.";
+    private String previousServiceType;
 
     private Instrumentation instrumentation;
     private Context context;
@@ -55,7 +57,6 @@ public class PairByCodeTest {
     private FakeChessServer server;
     private File paired, pending;
     private Activity activity;
-    private NsdManager.RegistrationListener announced;
 
     @Before public void prepare() throws Exception {
         instrumentation = InstrumentationRegistry.getInstrumentation();
@@ -71,7 +72,10 @@ public class PairByCodeTest {
         pending = new File(folder, "QA New");
         assertTrue(!paired.exists() || paired.delete());
 
-        NetworkDiscovery.serviceType = SERVICE_TYPE;
+        previousServiceType = NetworkDiscovery.serviceType;
+        // Other emulators share the network and Android can remember withdrawn services.
+        // Keep a single discovery type for the entire test, including a change of port.
+        NetworkDiscovery.serviceType = "_pc" + UUID.randomUUID().toString().substring(0, 8) + "._tcp.";
         // On all addresses: a server found on the network is known by that address
         server = new FakeChessServer(0, true);
         server.keyStore = "server";
@@ -86,10 +90,8 @@ public class PairByCodeTest {
     }
 
     @After public void cleanup() throws Exception {
-        if (announced != null)
-            ((NsdManager)context.getSystemService(Context.NSD_SERVICE)).unregisterService(announced);
         TestWindows.finishAndWait(instrumentation, activity);
-        NetworkDiscovery.serviceType = "_chess-uci._tcp.";
+        NetworkDiscovery.serviceType = previousServiceType;
         server.close();
         assertTrue(!paired.exists() || paired.delete());
         SharedPreferences.Editor e = preferences.edit();
@@ -198,31 +200,119 @@ public class PairByCodeTest {
         assertFalse(paired.exists());
     }
 
-    @Test public void serverIsFoundOnTheNetwork() throws Exception {
-        // The server announces itself, as chess.py does
-        NsdServiceInfo service = new NsdServiceInfo();
-        service.setServiceName("QA-Chess-" + server.port());
-        service.setServiceType(SERVICE_TYPE);
-        service.setPort(server.port());
-        CountDownLatch registered = new CountDownLatch(1);
-        announced = new NsdManager.RegistrationListener() {
-            @Override public void onServiceRegistered(NsdServiceInfo info) { registered.countDown(); }
-            @Override public void onRegistrationFailed(NsdServiceInfo info, int error) {}
-            @Override public void onServiceUnregistered(NsdServiceInfo info) {}
-            @Override public void onUnregistrationFailed(NsdServiceInfo info, int error) {}
-        };
-        ((NsdManager)context.getSystemService(Context.NSD_SERVICE))
-                .registerService(service, NsdManager.PROTOCOL_DNS_SD, announced);
-        assertTrue("announced", registered.await(20, TimeUnit.SECONDS));
+    private final class Announcement implements NsdManager.RegistrationListener, AutoCloseable {
+        private final NsdManager manager = (NsdManager)context.getSystemService(Context.NSD_SERVICE);
+        private final CountDownLatch registered = new CountDownLatch(1);
+        private final CountDownLatch removed = new CountDownLatch(1);
 
+        private int registrationError = -1, removalError = -1;
+
+        Announcement(int port) throws InterruptedException {
+            NsdServiceInfo service = new NsdServiceInfo();
+            service.setServiceName("QA-Chess-" + port);
+            service.setServiceType(NetworkDiscovery.serviceType);
+            service.setPort(port);
+            manager.registerService(service, NsdManager.PROTOCOL_DNS_SD, this);
+            if (!registered.await(20, TimeUnit.SECONDS)) {
+                manager.unregisterService(this);
+                fail("Timed out announcing the test server");
+            }
+            assertEquals("NSD registration error", -1, registrationError);
+        }
+
+        @Override public void onServiceRegistered(NsdServiceInfo info) { registered.countDown(); }
+        @Override public void onRegistrationFailed(NsdServiceInfo info, int error) {
+            registrationError = error;
+            registered.countDown();
+        }
+        @Override public void onServiceUnregistered(NsdServiceInfo info) { removed.countDown(); }
+        @Override public void onUnregistrationFailed(NsdServiceInfo info, int error) {
+            removalError = error;
+            removed.countDown();
+        }
+
+        @Override public void close() throws InterruptedException {
+            manager.unregisterService(this);
+            assertTrue("withdrawn", removed.await(10, TimeUnit.SECONDS));
+            assertEquals("NSD unregistration error", -1, removalError);
+        }
+    }
+
+    @Test public void serverIsFoundOnTheNetwork() throws Exception {
+        try (Announcement live = new Announcement(server.port())) {
+            openSettings();
+            enterCode(CODE, "");
+            await("paired", 40, () -> paired.isFile() && activity.isDestroyed());
+            assertEquals(4, server.pairingTries);
+        }
+    }
+
+    private int retiredPort() throws Exception {
+        try (FakeChessServer old = new FakeChessServer(0, true)) {
+            return old.port();
+        }
+    }
+
+    @Test public void serverChangesPortDuringDiscovery() throws Exception {
+        int oldPort = retiredPort();
+        // Keep the retired endpoint visible, as if Android had cached its record.
+        try (Announcement stale = new Announcement(oldPort)) {
+            openSettings();
+            enterCode(CODE, "");
+            // Prove that the old port actually refused a connection before the live
+            // port is even advertised. Discovery must still be listening.
+            awaitText(R.string.pair_code_refreshing, 8, true);
+            try (Announcement live = new Announcement(server.port())) {
+                await("paired on the replacement port", 15, () -> paired.isFile() && activity.isDestroyed());
+                assertEquals(4, server.pairingTries);
+            }
+        }
+    }
+
+    @Test public void retiredPortOffersManualPairing() throws Exception {
+        try (Announcement stale = new Announcement(retiredPort())) {
+            openSettings();
+            enterCode(CODE, "");
+            awaitText(R.string.pair_code_port_changed, 12, true);
+            assertFalse(paired.exists());
+            onView(withText(R.string.pair_code_try_again)).inRoot(isDialog()).perform(click());
+            typeCode(CODE, address());
+            await("paired by address", 15, () -> paired.isFile() && activity.isDestroyed());
+            assertEquals(4, server.pairingTries);
+        }
+    }
+
+    @Test public void cancellingDiscoveryIgnoresLaterAnnouncements() throws Exception {
         openSettings();
-        enterCode(CODE, ""); // No address: the app looks for the server
-        await("paired", 40, () -> paired.isFile() && activity.isDestroyed());
+        enterCode(CODE, "");
+        onView(withText(R.string.cancel)).inRoot(isDialog()).perform(click());
+        try (Announcement live = new Announcement(server.port())) {
+            // The original discovery deadline must not reopen a dialog or use the code.
+            SystemClock.sleep(4500);
+            onView(withId(R.id.net_config_enter_code)).check(matches(isDisplayed()));
+            assertFalse(paired.exists());
+            assertEquals(5, server.pairingTries);
+        }
+    }
+
+    @Test public void closingSettingsStopsPairing() throws Exception {
+        try (ServerSocket pendingServer = new ServerSocket(0);
+             Announcement live = new Announcement(pendingServer.getLocalPort())) {
+            pendingServer.setSoTimeout(10000);
+            openSettings();
+            enterCode(CODE, "");
+            try (Socket client = pendingServer.accept()) {
+                // The server has accepted the connection but has not replied yet.
+                TestWindows.finishAndWait(instrumentation, activity);
+                assertTrue(activity.isDestroyed());
+                client.setSoTimeout(3000);
+                while (client.getInputStream().read() != -1) { /* drain the initial request */ }
+                assertFalse(paired.exists());
+            }
+        }
     }
 
     @Test public void noServerOnTheNetworkAsksForTheAddress() throws Exception {
-        // A type nobody announces: the device may remember the server of another test
-        NetworkDiscovery.serviceType = "_chess-uci-none._tcp.";
         openSettings();
         enterCode(CODE, "");
         awaitText(R.string.pair_code_not_found, 40, true);

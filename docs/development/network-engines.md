@@ -281,6 +281,8 @@ Run `deploy\windows\install.bat` or `deploy/linux/install.sh` in `chess-uci-serv
 
 Without a camera, choose "Enter Code" and type the 6 digits that the server shows with the QR code (`python3 chess.py pair`, or "Pair by code..." in the server window). The code is not sent over the network; see [Pairing by Code](../../chess-uci-server/docs/protocol.md#pairing-by-code). Or copy `connection.chessuci` to the device and choose "Import Connection File". Servers can also be found with "Discover" or typed in, but the app then has to be given the access token by hand.
 
+Automatic pairing listens for announcements for up to four seconds. After a TCP connection is refused, the app can use a different advertised port on the same computer during that window. A timeout, a lost reply or an actual server response rules out the other engine ports on that computer for this run. A wrong code ends the run. If only an old port is available, choose “Try again” and enter the current address and port. An explicit address skips discovery.
+
 ### Verifying the Connection
 
 On the server side, you should see:

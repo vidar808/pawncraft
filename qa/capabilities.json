@@ -686,7 +686,7 @@
       "suites": [
         "android-connections"
       ],
-      "scope": "On-device fixtures exercise the server chooser, certificate prompts, interrupted turns, retry limits, manual resumption, code entry and service discovery. Live networks and physical device pairing remain separate checks."
+      "scope": "On-device fixtures exercise the server chooser, certificate prompts, interrupted turns, retry limits, manual resumption, code entry, discovery cancellation and pairing after a port change. Live networks and physical device pairing remain separate checks."
     },
     {
       "name": "Local engine binaries and personalities",
