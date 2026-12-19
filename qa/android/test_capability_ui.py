@@ -22,6 +22,11 @@ GROUPS = {
         ],
         "BoardAnimationTest": ["completedMoveHasNoStaleAnimationFrame"],
     },
+    "library": {"GameLibraryTest": [
+        "searchFavoriteAndConfirmDeletion", "saveOpenAndClearHistoryIndependently",
+        "byteLimitAndHeaderlessGameSurviveReopen", "failedCheckpointRefusesLibraryOpen",
+        "rejectBadBatchAndOverflowWithoutEviction", "importAndExportSelectedGameThroughDocuments",
+    ]},
     "checkpoints": {"GameHistoryTest": [
         "newGameRestoreCancelAndReturnToOutgoingBoard", "annotationAndDeletedBranchCanBeRecovered",
         "failedImportAndStaleRestoreDoNotReplaceTheBoard", "damagedCopyAndClearHistoryLeaveBoardAlone",

@@ -1,0 +1,259 @@
+package org.petero.droidfish;
+
+import android.app.Activity;
+import android.app.Instrumentation;
+import android.content.Intent;
+import android.net.Uri;
+
+import androidx.core.content.FileProvider;
+import androidx.test.espresso.intent.Intents;
+
+import org.junit.Before;
+import org.junit.Rule;
+import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
+import org.petero.droidfish.gamelogic.ChessParseError;
+import org.petero.droidfish.gamelogic.Game;
+import org.petero.droidfish.gamelogic.TextIO;
+
+import java.io.ByteArrayInputStream;
+import java.io.File;
+import java.io.IOException;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executor;
+import java.util.concurrent.TimeUnit;
+
+import static androidx.test.espresso.Espresso.onData;
+import static androidx.test.espresso.Espresso.onView;
+import static androidx.test.espresso.action.ViewActions.click;
+import static androidx.test.espresso.action.ViewActions.replaceText;
+import static androidx.test.espresso.action.ViewActions.scrollTo;
+import static androidx.test.espresso.assertion.ViewAssertions.matches;
+import static androidx.test.espresso.intent.matcher.IntentMatchers.hasAction;
+import static androidx.test.espresso.matcher.RootMatchers.isDialog;
+import static androidx.test.espresso.matcher.ViewMatchers.isDisplayed;
+import static androidx.test.espresso.matcher.ViewMatchers.withId;
+import static androidx.test.espresso.matcher.ViewMatchers.withText;
+import static java.nio.charset.StandardCharsets.UTF_8;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.hasToString;
+import static org.junit.Assert.*;
+
+public class GameLibraryTest extends BoardTestFixture {
+    private static final String A = "[Event \"Café\"]\n[White \"Anna\"]\n[Black \"Bob\"]\n\n"
+            + MoveHistoryTest.GAME + "\n";
+    private static final String B = "[Event \"Final\"]\n[White \"Lin\"]\n\n1. d4 d5 *\n";
+    @Rule public TemporaryFolder tmp = new TemporaryFolder();
+    private File library, history;
+
+    @Before public void isolate() throws Exception {
+        library = new File(tmp.getRoot(), "library.db");
+        history = tmp.newFolder();
+        main(() -> {
+            activity.library = new GameLibrary(activity, library);
+            activity.history = new GameHistory(activity, history);
+        });
+    }
+
+    private LibraryStore store() {
+        return new LibraryStore(activity, library);
+    }
+
+    private void drain(Executor worker) throws Exception {
+        CountDownLatch done = new CountDownLatch(1);
+        worker.execute(done::countDown);
+        assertTrue(done.await(15, TimeUnit.SECONDS));
+        instrumentation.waitForIdleSync();
+    }
+
+    private void open() {
+        TestWindows.awaitFocus(instrumentation, activity);
+        onView(withId(R.id.white_clock)).perform(click());
+        TestWindows.retry(() -> onData(hasToString(activity.getString(R.string.game_library)))
+                .inAdapterView(withId(R.id.left_drawer)).perform(click()));
+        TestWindows.retry(() -> onView(withId(R.id.library_usage)).inRoot(isDialog())
+                .check(matches(isDisplayed())));
+    }
+
+    private void tap(int id) {
+        TestWindows.retry(() -> onView(withId(id)).inRoot(isDialog()).perform(click()));
+    }
+
+    private void choose(String label) {
+        TestWindows.retry(() -> onData(hasToString(containsString(label)))
+                .inAdapterView(withId(R.id.library_games)).inRoot(isDialog()).perform(click()));
+        TestWindows.retry(() -> onView(withId(R.id.library_star)).inRoot(isDialog())
+                .check(matches(isDisplayed())));
+    }
+
+    @Test public void searchFavoriteAndConfirmDeletion() throws Exception {
+        try (LibraryStore db = store()) {
+            assertEquals(2, db.add(A + "\n" + B));
+        }
+        String original = activity.ctrl.getFEN();
+        open();
+        onView(withId(R.id.library_search)).inRoot(isDialog()).perform(replaceText("cAFÉ"));
+        choose("Anna");
+        onView(withId(R.id.library_pgn)).inRoot(isDialog()).check(matches(withText(A)));
+        tap(R.id.library_star);
+        tap(android.R.id.button2);
+        tap(R.id.library_favorites);
+        onView(withId(R.id.library_search)).inRoot(isDialog()).perform(replaceText("lin"));
+        onView(withText(R.string.library_no_matches)).inRoot(isDialog()).check(matches(isDisplayed()));
+        onView(withId(R.id.library_search)).inRoot(isDialog()).perform(replaceText("bob"));
+        choose("★ Anna");
+        onView(withId(R.id.library_delete)).inRoot(isDialog()).perform(scrollTo(), click());
+        tap(android.R.id.button2);
+        try (LibraryStore db = store()) {
+            assertEquals(2, db.index().entries.size());
+            assertTrue(db.index().entries.get(1).favorite);
+        }
+        onView(withId(R.id.library_delete)).inRoot(isDialog()).perform(scrollTo(), click());
+        tap(android.R.id.button1);
+        drain(GameLibrary.worker);
+        try (LibraryStore db = store()) {
+            assertEquals(1, db.index().entries.size());
+            assertEquals(B, db.read(db.index().entries.get(0).id));
+        }
+        assertEquals(original, activity.ctrl.getFEN());
+        tap(android.R.id.button2);
+    }
+
+    @Test public void saveOpenAndClearHistoryIndependently() throws Exception {
+        main(() -> {
+            try {
+                activity.ctrl.setFENOrPGN(A, false);
+            } catch (ChessParseError e) { throw new AssertionError(e); }
+        });
+        open();
+        tap(android.R.id.button1);
+        tap(android.R.id.button2);
+        main(() -> {
+            try {
+                activity.ctrl.setFENOrPGN(B, false);
+                activity.ctrl.gotoMove(2);
+            } catch (ChessParseError e) { throw new AssertionError(e); }
+        });
+        open();
+        choose("Anna");
+        assertNotEquals(TextIO.startPosFEN, activity.ctrl.getFEN());
+        tap(android.R.id.button1);
+        drain(GameHistory.worker);
+        assertEquals(TextIO.startPosFEN, activity.ctrl.getFEN());
+        assertEquals(GameMode.EDIT_GAME, activity.ctrl.getGameMode().getModeNr());
+        assertTrue(activity.ctrl.libraryPgn().contains("Caro-Kann draft"));
+        assertTrue(activity.ctrl.libraryPgn().contains("$1"));
+        CheckpointStore checkpoints = new CheckpointStore(history);
+        assertEquals(Game.Change.RESTORE, checkpoints.list(System.currentTimeMillis()).get(0).reason);
+        checkpoints.clear();
+        try (LibraryStore db = store()) {
+            assertEquals(1, db.index().entries.size());
+        }
+    }
+
+    @Test public void rejectBadBatchAndOverflowWithoutEviction() throws Exception {
+        try (LibraryStore db = store()) {
+            assertEquals(1, db.add(A));
+            long first = db.index().entries.get(0).id;
+            db.favorite(first, true);
+            assertEquals(0, db.add(A + "\n" + A));
+            assertThrows(IOException.class, () -> db.add(B + "\n[Event \"Bad\"]\n1. e4 e5 2. e6 *"));
+            assertThrows(IOException.class, () -> db.add("1. d4 d5 (1... e6 2. Bh6)"));
+            assertThrows(IOException.class, () -> db.add("garbage"));
+            assertThrows(IOException.class, () -> db.importFile(new ByteArrayInputStream(new byte[]{-1})));
+            assertThrows(LibraryStore.TooLarge.class, () -> db.importFile(
+                    new ByteArrayInputStream(new byte[LibraryStore.FILE_LIMIT + 1])));
+            assertEquals(1, db.index().entries.size());
+            assertEquals(A.getBytes(UTF_8).length, db.index().bytes);
+            assertTrue(db.index().entries.get(0).favorite);
+            StringBuilder games = new StringBuilder();
+            for (int i = 1; i < LibraryStore.MAX_GAMES; i++)
+                games.append("[Event \"").append(i).append("\"]\n\n1. d4 *\n\n");
+            assertEquals(LibraryStore.MAX_GAMES - 1, db.add(games.toString()));
+            assertThrows(LibraryStore.Full.class, () -> db.add(B));
+            assertEquals(A, db.read(first));
+            db.delete(first);
+            assertEquals(1, db.add(B));
+            assertThrows(IOException.class, () -> db.read(first));
+        }
+    }
+
+    @Test public void byteLimitAndHeaderlessGameSurviveReopen() throws Exception {
+        int size = LibraryStore.GAME_LIMIT;
+        String padding = new String(new char[size]).replace('\0', 'x');
+        try (LibraryStore db = store()) {
+            assertThrows(LibraryStore.TooLarge.class, () -> db.add("1. e4 {" + padding + "} *"));
+            int count = LibraryStore.MAX_BYTES / size;
+            for (int i = 0; i < count; i++) {
+                String prefix = "1. e4 {" + i + " ";
+                String tail = "} *\n";
+                assertEquals(1, db.add(prefix + padding.substring(prefix.length() + tail.length()) + tail));
+            }
+            assertEquals(LibraryStore.MAX_BYTES, db.index().bytes);
+            assertThrows(LibraryStore.Full.class, () -> db.add(A));
+            db.delete(db.index().entries.get(0).id);
+            assertEquals(1, db.add("1. d4 d5 1-0"));
+        }
+        try (LibraryStore db = store()) {
+            LibraryStore.Entry entry = db.index().entries.get(0);
+            assertTrue(entry.label, entry.label.contains("1-0"));
+            assertTrue(entry.label, entry.label.contains("d4 d5"));
+            assertThrows(IOException.class, () -> db.add(A + "garbage"));
+            assertThrows(IOException.class, () -> db.add("1. e4 e5 (1... e4) *"));
+        }
+    }
+
+    @Test public void failedCheckpointRefusesLibraryOpen() throws Exception {
+        try (LibraryStore db = store()) {
+            db.add(A);
+        }
+        File blocked = tmp.newFile();
+        main(() -> {
+            activity.history = new GameHistory(activity, blocked);
+            activity.ctrl.makeHumanMove(TextIO.UCIstringToMove("d2d4"), false);
+        });
+        String original = activity.ctrl.getFEN();
+        assertNotEquals(TextIO.startPosFEN, original);
+        open();
+        choose("Anna");
+        tap(android.R.id.button1);
+        drain(GameHistory.worker);
+        assertEquals(original, activity.ctrl.getFEN());
+        assertEquals(GameMode.TWO_PLAYERS, activity.ctrl.getGameMode().getModeNr());
+    }
+
+    private void picker(String action, File file) {
+        Uri uri = FileProvider.getUriForFile(activity, activity.getPackageName() + ".fileprovider", file);
+        Intents.intending(hasAction(action)).respondWith(new Instrumentation.ActivityResult(
+                Activity.RESULT_OK, new Intent().setData(uri)));
+    }
+
+    @Test public void importAndExportSelectedGameThroughDocuments() throws Exception {
+        File dir = new File(activity.getFilesDir(), "shared");
+        assertTrue(dir.isDirectory() || dir.mkdir());
+        File source = File.createTempFile("games", ".pgn", dir);
+        File dest = File.createTempFile("game", ".pgn", dir);
+        Intents.init();
+        try {
+            TestFiles.write(source, ("\ufeff" + A + "\n" + B).getBytes(UTF_8));
+            picker(Intent.ACTION_OPEN_DOCUMENT, source);
+            picker(Intent.ACTION_CREATE_DOCUMENT, dest);
+            open();
+            tap(android.R.id.button3);
+            choose("Anna");
+            tap(android.R.id.button3);
+            drain(GameLibrary.worker);
+            Intents.intended(hasAction(Intent.ACTION_OPEN_DOCUMENT));
+            Intents.intended(hasAction(Intent.ACTION_CREATE_DOCUMENT));
+            assertEquals(A, new String(TestFiles.read(dest), UTF_8));
+            try (LibraryStore db = store()) {
+                assertEquals(2, db.index().entries.size());
+                assertEquals(B, db.read(db.index().entries.get(0).id));
+            }
+        } finally {
+            Intents.release();
+            assertTrue(source.delete());
+            assertTrue(dest.delete());
+        }
+    }
+}

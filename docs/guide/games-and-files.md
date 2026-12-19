@@ -4,9 +4,19 @@ How to open, save and share games, set up a position, and install endgame tableb
 
 ***Menu*** means the main menu: tap the top left corner of the screen (White's clock or name), or swipe in from the left edge.
 
+## Game library
+
+Choose **Menu > Game library > Save game** to keep a PGN copy of the current game with its comments, variations and annotations. Saving a changed game adds another copy. Identical PGN text is skipped. Search by player, event, date or the first few moves and select **Favorites** to narrow the list.
+
+Tap a game to preview it. Check **Favorite** to keep it in your favorites. **Open** starts at the initial position in Edit Game mode. To return to the previous board, use **Menu > Game history**. Clearing history leaves saved games alone.
+
+**Import PGN** accepts one UTF-8 file at a time. Use headers for multiple games and end each with a result or `*`. A file can contain up to 500 games and use up to 2 MiB. Each game can use 256 KiB. The reader limits move symbols to 2,048 and nested variations to 32 levels. If a game fails validation or the collection would exceed 500 games or 16 MiB of PGN, the whole import is canceled.
+
+Games have no expiry. The library is private to this installation. Before uninstalling or clearing app data, use **Export PGN** in each preview to save a copy elsewhere. **Delete from library** asks for confirmation and leaves exported files alone.
+
 ## Where the app keeps files
 
-Pawncraft keeps everything in a folder called `DroidFish` in its own storage. It needs no storage permission for that. You do not have to find this folder: two commands move files in and out.
+Pawncraft keeps imported files from the File menu in a folder called `DroidFish` in its own storage. It needs no storage permission for that. You do not have to find this folder: two commands move files in and out.
 
 | To… | Use |
 |---|---|

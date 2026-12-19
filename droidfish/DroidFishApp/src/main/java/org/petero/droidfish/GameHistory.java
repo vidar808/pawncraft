@@ -123,10 +123,14 @@ final class GameHistory {
         new AlertDialog.Builder(board).setTitle(R.string.history_restore)
                 .setMessage(board.getString(R.string.history_question, label))
                 .setNegativeButton(R.string.cancel, null)
-                .setPositiveButton(R.string.history_restore, (d, i) -> restore(entry)).show();
+                .setPositiveButton(R.string.history_restore, (d, i) -> restore(entry, null)).show();
     }
 
-    private void restore(CheckpointStore.Entry entry) {
+    void openLibraryGame(byte[] snapshot) {
+        restore(null, snapshot);
+    }
+
+    private void restore(CheckpointStore.Entry entry, byte[] snapshot) {
         byte[] outgoing = board.ctrl.toByteArray();
         if (outgoing == null || outgoing.length > CheckpointStore.MAX_BYTES) {
             warn(R.string.history_restore_failed);
@@ -134,8 +138,11 @@ final class GameHistory {
         }
         String title = board.ctrl.checkpointTitle();
         submit(() -> {
-            boolean restored = store.restore(entry, System.currentTimeMillis(), title, outgoing,
-                    data -> switchBoard(data, outgoing));
+            CheckpointStore.SwitchBoard change = data -> switchBoard(data, outgoing);
+            long now = System.currentTimeMillis();
+            boolean restored = entry == null
+                    ? store.replace(snapshot, now, title, outgoing, change)
+                    : store.restore(entry, now, title, outgoing, change);
             if (!restored) onBoard(() -> warn(R.string.history_restore_failed));
         }, R.string.history_restore_failed);
     }

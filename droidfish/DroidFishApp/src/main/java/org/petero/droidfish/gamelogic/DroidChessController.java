@@ -514,6 +514,10 @@ public class DroidChessController {
         return game.tree.toPGN(pgnOptions);
     }
 
+    public synchronized String libraryPgn() {
+        return game.tree.toPGN(LibraryPgn.options());
+    }
+
     /** Parse a string as FEN or PGN data. */
     public final synchronized void setFENOrPGN(String fenPgn, boolean setModified) throws ChessParseError {
         if (!fenPgn.isEmpty() && fenPgn.charAt(0) == '\ufeff')

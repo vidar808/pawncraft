@@ -207,6 +207,7 @@ public class DroidFish extends AppCompatActivity
     private ObjectCache cache;
     private GameStateStore gameState;
     GameHistory history;
+    GameLibrary library;
     private boolean restoredBackup;
     private Snackbar saveWarning;
     private final GameSaveQueue.Listener saveListener = this::showSaveStatus;
@@ -611,6 +612,7 @@ public class DroidFish extends AppCompatActivity
         ctrl.setGuiPaused(true);
         restoredBackup = gameState.restore(savedInstanceState, ctrl);
         ctrl.startGame();
+        library = new GameLibrary(this, savedInstanceState);
         history = new GameHistory(this, new File(getNoBackupFilesDir(), "game-history"));
         if (isChessUciImport) {
             handleChessUciImport(getIntent().getData());
@@ -1023,6 +1025,7 @@ public class DroidFish extends AppCompatActivity
     protected void onSaveInstanceState(Bundle outState) {
         super.onSaveInstanceState(outState);
         documents.saveState(outState);
+        if (library != null) library.saveState(outState);
         if (ctrl != null) {
             byte[] data = ctrl.toByteArray();
             if (data != null) {
@@ -1474,6 +1477,7 @@ public class DroidFish extends AppCompatActivity
 
     private enum DrawerItemId {
         NEW_GAME,
+        LIBRARY,
         HISTORY,
         SET_STRENGTH,
         EDIT_BOARD,
@@ -1514,6 +1518,7 @@ public class DroidFish extends AppCompatActivity
             new DrawerItem(DrawerItemId.EDIT_BOARD, R.string.option_edit_board),
             new DrawerItem(DrawerItemId.EDIT_GAME, R.string.edit_game),
             new DrawerItem(DrawerItemId.FILE_MENU, R.string.option_file),
+            new DrawerItem(DrawerItemId.LIBRARY, R.string.game_library),
             new DrawerItem(DrawerItemId.HISTORY, R.string.game_history),
             new DrawerItem(DrawerItemId.SELECT_BOOK, R.string.option_select_book),
             new DrawerItem(DrawerItemId.OPENING_EXPLORER, R.string.option_opening_explorer),
@@ -1600,6 +1605,9 @@ public class DroidFish extends AppCompatActivity
         switch (id) {
         case NEW_GAME:
             reShowDialog(NEW_GAME_DIALOG);
+            break;
+        case LIBRARY:
+            library.show();
             break;
         case HISTORY:
             history.show();
@@ -1794,6 +1802,10 @@ public class DroidFish extends AppCompatActivity
             break;
         case RESULT_SCAN_QR:
             // QR scanning is now handled inside NetworkEngineConfig Activity
+            break;
+        case GameLibrary.IMPORT:
+        case GameLibrary.EXPORT:
+            library.result(requestCode, resultCode, data);
             break;
         case PgnDocuments.IMPORT:
         case PgnDocuments.EXPORT_GAME:

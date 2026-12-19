@@ -103,7 +103,11 @@ final class CheckpointStore {
     /** The writer owns both files until the UI accepts or rejects the change. */
     boolean restore(Entry selected, long now, String title, byte[] outgoing, SwitchBoard board)
             throws IOException {
-        byte[] data = read(selected, now);
+        return replace(read(selected, now), now, title, outgoing, board);
+    }
+
+    boolean replace(byte[] data, long now, String title, byte[] outgoing, SwitchBoard board)
+            throws IOException {
         File undo = publish(now, Game.Change.RESTORE, title, outgoing);
         if (!board.apply(data)) {
             delete(undo);

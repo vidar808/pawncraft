@@ -235,7 +235,8 @@ public class GameTree {
             goForward(currPath.get(i), false);
     }
 
-    private void translateMovesHelper() {
+    private boolean translateMovesHelper() {
+        boolean intact = true;
         ArrayList<Integer> currPath = new ArrayList<>();
         currPath.add(0);
         while (!currPath.isEmpty()) {
@@ -243,7 +244,7 @@ public class GameTree {
             int currChild = currPath.get(last);
             if (currChild == 0) {
                 ArrayList<Move> moves = MoveGen.instance.legalMoves(currentPos);
-                currentNode.verifyChildren(currentPos, moves);
+                if (currentNode.verifyChildren(currentPos, moves)) intact = false;
                 int nc = currentNode.children.size();
                 for (int i = 0; i < nc; i++) {
                     Node child = currentNode.children.get(i);
@@ -263,6 +264,7 @@ public class GameTree {
                 }
             }
         }
+        return intact;
     }
 
     /** Export game tree in PGN format. */
@@ -527,7 +529,7 @@ public class GameTree {
         Node gameRoot = new Node();
         Node.parsePgn(scanner, gameRoot, options);
 
-        if (tagPairs.size() == 0) {
+        if (tagPairs.size() == 0 && !options.imp.rejectIllegalMoves) {
             gameRoot.verifyChildren(TextIO.readFEN(TextIO.startPosFEN));
             if (gameRoot.children.size() == 0)
                 return false;
@@ -576,6 +578,8 @@ public class GameTree {
 
         rootNode = gameRoot;
         currentNode = rootNode;
+
+        if (options.imp.rejectIllegalMoves && !translateMovesHelper()) return false;
 
         // If result indicated draw by agreement or a resigned game,
         // add that info to the game tree.
