@@ -206,6 +206,9 @@ public class DroidFish extends AppCompatActivity
     private SharedPreferences settings;
     private ObjectCache cache;
     private GameStateStore gameState;
+    private boolean restoredBackup;
+    private Snackbar saveWarning;
+    private final GameSaveQueue.Listener saveListener = this::showSaveStatus;
     private PgnDocuments documents;
 
     boolean dragMoveEnabled;
@@ -565,7 +568,8 @@ public class DroidFish extends AppCompatActivity
         PreferenceManager.setDefaultValues(this, R.xml.preferences, false);
         settings = PreferenceManager.getDefaultSharedPreferences(this);
         cache = new ObjectCache();
-        gameState = new GameStateStore(settings, cache);
+        gameState = new GameStateStore(settings, cache,
+                new File(getNoBackupFilesDir(), "game-recovery.bin"));
         documents = new PgnDocuments(this, savedInstanceState, () -> ctrl.getPGN(),
                 () -> reShowDialog(SELECT_PGN_FILE_DIALOG));
 
@@ -604,7 +608,7 @@ public class DroidFish extends AppCompatActivity
         setAutoMode(AutoMode.OFF);
         // Do not charge the human player for rebuilding a hidden Activity.
         ctrl.setGuiPaused(true);
-        gameState.restore(savedInstanceState, ctrl);
+        restoredBackup = gameState.restore(savedInstanceState, ctrl);
         ctrl.startGame();
         if (isChessUciImport) {
             handleChessUciImport(getIntent().getData());
@@ -1046,15 +1050,39 @@ public class DroidFish extends AppCompatActivity
             }
         }
         super.onResume();
+        GameSaveQueue.resume(saveListener, restoredBackup);
+        restoredBackup = false;
+    }
+
+    private void showSaveStatus(GameStateStore.Result result) {
+        if (saveWarning != null) {
+            saveWarning.dismiss();
+            saveWarning = null;
+        }
+        if (result == GameStateStore.Result.SAVED) return;
+        int message = result == GameStateStore.Result.BACKUP
+                ? R.string.game_recovery_copy : R.string.game_recovery_failed;
+        saveWarning = Snackbar.make(findViewById(R.id.main), message, Snackbar.LENGTH_INDEFINITE);
+        ((TextView)saveWarning.getView().findViewById(com.google.android.material.R.id.snackbar_text))
+                .setMaxLines(5);
+        saveWarning.setAction(R.string.retry_game_save,
+                v -> GameSaveQueue.save(gameState, ctrl.toByteArray())).show();
+    }
+
+    @Override
+    protected void onStop() {
+        GameSaveQueue.stopping();
+        super.onStop();
     }
 
     @Override
     protected void onPause() {
+        GameSaveQueue.pause(saveListener);
         cancelPendingFocus();
         if (ctrl != null) {
             setAutoMode(AutoMode.OFF);
             ctrl.setGuiPaused(true);
-            gameState.persist(ctrl.toByteArray());
+            GameSaveQueue.save(gameState, ctrl.toByteArray());
         }
         cpuUsageWarning.onHidden();
         super.onPause();
@@ -4104,7 +4132,7 @@ public class DroidFish extends AppCompatActivity
         // The engine can finish while the app is in the background, after
         // Android has already taken its snapshot of the previous turn.
         if (computerMove && ctrl.isGuiPaused() && !isFinishing() && !isDestroyed())
-            gameState.persist(ctrl.toByteArray());
+            GameSaveQueue.save(gameState, ctrl.toByteArray());
         cb.announceMove(pos, move);
         if (moveAnnounceType.startsWith("speech_")) {
             speech.say(pos, move, moveSoundEnabled && computerMove);

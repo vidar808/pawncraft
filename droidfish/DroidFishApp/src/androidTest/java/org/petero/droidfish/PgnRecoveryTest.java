@@ -24,6 +24,7 @@ import static androidx.test.espresso.Espresso.onView;
 import static androidx.test.espresso.action.ViewActions.click;
 import static androidx.test.espresso.assertion.ViewAssertions.matches;
 import static androidx.test.espresso.intent.matcher.IntentMatchers.hasAction;
+import static androidx.test.espresso.matcher.RootMatchers.isDialog;
 import static androidx.test.espresso.matcher.ViewMatchers.isDisplayed;
 import static androidx.test.espresso.matcher.ViewMatchers.withId;
 import static androidx.test.espresso.matcher.ViewMatchers.withText;
@@ -142,7 +143,7 @@ public class PgnRecoveryTest extends BoardTestFixture {
             activity.startActivityForResult(i, DroidFish.RESULT_SAVE_PGN);
         });
         awaitDialog(R.string.pgn_save_recovery);
-        onView(withText(R.string.pgn_save_copy)).perform(click());
+        onView(withText(R.string.pgn_save_copy)).inRoot(isDialog()).perform(click());
         awaitDialog(R.string.pgn_extension_hint);
         onView(withId(R.id.create_pgn_filename)).check(matches(isDisplayed()));
         onView(withId(android.R.id.button1)).perform(click());

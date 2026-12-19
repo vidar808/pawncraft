@@ -31,6 +31,8 @@ GROUPS = {
         "GameContinuityTest": ["editorRecreationKeepsInvalidDraftAndTool"],
         "GameRecoveryTest": [
             "pausedRestorePreservesExactElapsedTime", "laterReplySupersedesOnlyItsOwnSnapshot",
+            "failedCommitRecoversReplyAndRetrySupersedesStaleCopy",
+            "failedBothWritesAndCorruptCopyKeepPreviousGame", "warningOffersRetryOnTheLiveBoard",
             "missingOrTruncatedCacheFallsBackToLastGoodPause", "longAnnotatedBranchSurvivesUnavailableCache",
         ],
         "PgnRecoveryTest": [

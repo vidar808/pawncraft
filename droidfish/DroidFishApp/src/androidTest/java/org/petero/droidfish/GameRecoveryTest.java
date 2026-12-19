@@ -1,21 +1,43 @@
 package org.petero.droidfish;
 
+import android.content.Context;
 import android.content.ContextWrapper;
+import android.content.SharedPreferences;
 import android.os.Bundle;
 
+import org.junit.After;
+import org.junit.Before;
 import org.junit.Test;
+import org.petero.droidfish.GameStateStore.Result;
 import org.petero.droidfish.gamelogic.Game;
 import org.petero.droidfish.gamelogic.TextIO;
 
 import java.io.File;
+import java.io.FileOutputStream;
 import java.util.Arrays;
 
+import static androidx.test.espresso.Espresso.onView;
+import static androidx.test.espresso.action.ViewActions.click;
+import static androidx.test.espresso.assertion.ViewAssertions.matches;
+import static androidx.test.espresso.matcher.ViewMatchers.isDisplayed;
+import static androidx.test.espresso.matcher.ViewMatchers.withText;
 import static org.junit.Assert.*;
 
 /** Use the same controller, preference format and cache as the play screen. */
 public class GameRecoveryTest extends BoardTestFixture {
+    private File backup;
+
+    @Before public void createBackupPath() throws Exception {
+        backup = File.createTempFile("recovery", ".bin", activity.getCacheDir());
+        assertTrue(backup.delete());
+    }
+
+    @After public void removeBackup() {
+        if (backup != null && backup.exists()) assertTrue(backup.delete());
+    }
+
     private GameStateStore store() {
-        return new GameStateStore(preferences, new ObjectCache(activity));
+        return new GameStateStore(preferences, new ObjectCache(activity), backup);
     }
 
     private void move(String uci) {
@@ -50,7 +72,7 @@ public class GameRecoveryTest extends BoardTestFixture {
             store().saveInstance(otherTask, activity.ctrl.toByteArray());
             move("e7e5");
             String afterBlack = activity.ctrl.getFEN();
-            original.persist(activity.ctrl.toByteArray());
+            original.persist(activity.ctrl.toByteArray(), original.instance());
             store().restore(otherTask, activity.ctrl);
             assertEquals(afterWhite, activity.ctrl.getFEN());
             store().restore(paused, activity.ctrl);
@@ -86,8 +108,8 @@ public class GameRecoveryTest extends BoardTestFixture {
                 byte[] paused = activity.ctrl.toByteArray();
                 assertNotNull(paused);
                 assertTrue(paused.length > ObjectCache.MAX_MEM_SIZE);
-                GameStateStore original = new GameStateStore(preferences, cache);
-                original.persist(paused);
+                GameStateStore original = new GameStateStore(preferences, cache, backup);
+                original.persist(paused, null);
                 Bundle task = new Bundle();
                 original.saveInstance(task, paused);
                 assertNull(cache.retrieveBytes(task.getByteArray("gameStateT")));
@@ -96,7 +118,7 @@ public class GameRecoveryTest extends BoardTestFixture {
                 assertFalse(activity.ctrl.fromByteArray(Arrays.copyOf(paused, paused.length / 2),
                         Game.STATE_VERSION));
                 assertEquals(TextIO.startPosFEN, activity.ctrl.getFEN());
-                new GameStateStore(preferences, cache).restore(task, activity.ctrl);
+                new GameStateStore(preferences, cache, backup).restore(task, activity.ctrl);
                 assertEquals(position, activity.ctrl.getFEN());
                 assertArrayEquals(paused, activity.ctrl.toByteArray());
                 assertEquals(5, activity.ctrl.getComments().nag);
@@ -115,8 +137,8 @@ public class GameRecoveryTest extends BoardTestFixture {
             move("e2e4");
             String position = activity.ctrl.getFEN();
             byte[] saved = activity.ctrl.toByteArray();
-            store().persist(saved);
-            store().persist(null);
+            assertEquals(Result.SAVED, store().persist(saved, null));
+            assertEquals(Result.FAILED, store().persist(null, null));
             for (byte[] token : new byte[][]{null, {1, '-', '1'}, {1, '?'}, {0, 1, 2}}) {
                 Bundle state = new Bundle();
                 state.putByteArray("gameStateT", token);
@@ -129,6 +151,100 @@ public class GameRecoveryTest extends BoardTestFixture {
             assertFalse(activity.ctrl.fromByteArray(Arrays.copyOf(saved, saved.length - 1), Game.STATE_VERSION));
             assertEquals(TextIO.startPosFEN, activity.ctrl.getFEN());
             store().restore(null, activity.ctrl);
+            assertEquals(position, activity.ctrl.getFEN());
+        });
+    }
+
+    // Force a real commit failure without changing any app directory permissions.
+    // The XML filename exceeds Android's 255-byte filesystem component limit.
+    private GameStateStore unwritablePreferences(File target) {
+        char[] name = new char[256];
+        Arrays.fill(name, 'x');
+        SharedPreferences blocked = activity.getSharedPreferences(new String(name), Context.MODE_PRIVATE);
+        // Simulate the same starting generation as the durable preferences.
+        assertFalse(blocked.edit().clear().putLong("gameStateSequence",
+                preferences.getLong("gameStateSequence", 0)).commit());
+        return new GameStateStore(blocked, new ObjectCache(activity), target);
+    }
+
+    @Test public void failedCommitRecoversReplyAndRetrySupersedesStaleCopy() {
+        GameStateStore failing = unwritablePreferences(backup);
+        main(() -> {
+            move("e2e4");
+            String white = activity.ctrl.getFEN();
+            byte[] first = activity.ctrl.toByteArray();
+            Bundle own = new Bundle(), other = new Bundle();
+            failing.saveInstance(own, first);
+            store().saveInstance(other, first);
+            move("e7e5");
+            String black = activity.ctrl.getFEN();
+            assertEquals(Result.BACKUP, failing.persist(activity.ctrl.toByteArray(), failing.instance()));
+            GameBackup copy = GameBackup.read(backup);
+            assertNotNull(copy);
+            reset(false);
+            assertTrue(store().restore(null, activity.ctrl));
+            assertEquals(black, activity.ctrl.getFEN());
+            assertFalse(store().restore(other, activity.ctrl));
+            assertEquals(white, activity.ctrl.getFEN());
+            assertTrue(store().restore(own, activity.ctrl));
+            assertEquals(black, activity.ctrl.getFEN());
+            move("g1f3");
+            String latest = activity.ctrl.getFEN();
+            assertEquals(Result.SAVED, store().persist(activity.ctrl.toByteArray(), null));
+            assertFalse(backup.exists());
+            try {
+                copy.write(backup); // Simulate interruption after commit, before cleanup.
+            } catch (Exception e) { throw new AssertionError(e); }
+            reset(false);
+            assertFalse(store().restore(null, activity.ctrl));
+            assertEquals(latest, activity.ctrl.getFEN());
+        });
+    }
+
+    @Test public void failedBothWritesAndCorruptCopyKeepPreviousGame() throws Exception {
+        GameStateStore failing = unwritablePreferences(new File(backup, "unavailable"));
+        main(() -> {
+            move("e2e4");
+            String previous = activity.ctrl.getFEN();
+            assertEquals(Result.SAVED, store().persist(activity.ctrl.toByteArray(), null));
+            try { assertTrue(backup.createNewFile()); } catch (java.io.IOException e) { throw new AssertionError(e); }
+            move("e7e5");
+            assertEquals(Result.FAILED, failing.persist(activity.ctrl.toByteArray(), null));
+            reset(false);
+            store().restore(null, activity.ctrl);
+            assertEquals(previous, activity.ctrl.getFEN());
+            move("c7c6");
+            try {
+                new GameBackup(preferences.getLong("gameStateSequence", 0) + 1, null,
+                        Game.STATE_VERSION, activity.ctrl.toByteArray()).write(backup);
+                try (FileOutputStream out = new FileOutputStream(backup, true)) { out.write(0); }
+            } catch (Exception e) { throw new AssertionError(e); }
+            reset(false);
+            assertFalse(store().restore(null, activity.ctrl));
+            assertEquals(previous, activity.ctrl.getFEN());
+        });
+    }
+
+    @Test public void warningOffersRetryOnTheLiveBoard() throws Exception {
+        GameStateStore failing = unwritablePreferences(backup);
+        main(() -> {
+            move("e2e4");
+            GameSaveQueue.save(failing, activity.ctrl.toByteArray());
+        });
+        TestWindows.retry(() -> onView(withText(R.string.game_recovery_copy)).check(matches(isDisplayed())));
+        // Remove the isolated test copy. Verify Retry from the activity's own
+        // preferences alone, without mixing the two stores' sequence numbers.
+        assertTrue(backup.delete());
+        main(() -> GameSaveQueue.save(failing, null));
+        TestWindows.retry(() -> onView(withText(R.string.game_recovery_failed)).check(matches(isDisplayed())));
+        main(() -> move("e7e5"));
+        onView(withText(R.string.retry_game_save)).perform(click());
+        main(GameSaveQueue::stopping);
+        instrumentation.waitForIdleSync();
+        main(() -> {
+            String position = activity.ctrl.getFEN();
+            reset(false);
+            assertFalse(store().restore(null, activity.ctrl));
             assertEquals(position, activity.ctrl.getFEN());
         });
     }

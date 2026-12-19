@@ -69,6 +69,9 @@ If you are running on battery power, it is recommended that you change settings 
     <string name="load_position">Load position from file</string>
     <string name="load_scid_game">Load game from Scid file</string>
     <string name="load_del_game">Load deleted game</string>
+    <string name="game_recovery_copy">Autosave failed. A recovery copy is on this device. Check free space and retry.</string>
+    <string name="game_recovery_failed">Game changes could not be saved. Keep the game open and export a PGN or retry.</string>
+    <string name="retry_game_save">Retry</string>
     <string name="save_game">Save game to PGN file</string>
     <string name="prefs_bookGambitStyle_title">Gambit style</string>
     <string name="prefs_bookGambitStyle_summary">How the computer chooses gambit lines (marked in color) from the opening book. Prefer gives gambits three quarters of the choice when the book has one for the side to move.</string>

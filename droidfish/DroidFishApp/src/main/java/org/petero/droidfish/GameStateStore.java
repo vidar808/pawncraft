@@ -6,6 +6,8 @@ import android.os.Bundle;
 import org.petero.droidfish.gamelogic.DroidChessController;
 import org.petero.droidfish.gamelogic.Game;
 
+import java.io.File;
+import java.io.IOException;
 import java.util.UUID;
 
 /** Reconcile Android's per-task snapshot with the most recent paused game. */
@@ -15,12 +17,17 @@ final class GameStateStore {
     private static final String TOKEN = "gameStateT";
     private static final String INSTANCE = "gameStateInstance";
     private static final String SUPERSEDES = "gameStateSupersedes";
+    private static final String SEQUENCE = "gameStateSequence";
 
+    enum Result { SAVED, BACKUP, FAILED }
+
+    private final File backup;
     private final SharedPreferences preferences;
     private final ObjectCache cache;
     private String instance;
 
-    GameStateStore(SharedPreferences preferences, ObjectCache cache) {
+    GameStateStore(SharedPreferences preferences, ObjectCache cache, File backup) {
+        this.backup = backup;
         this.preferences = preferences;
         this.cache = cache;
     }
@@ -32,24 +39,55 @@ final class GameStateStore {
         state.putInt(VERSION, Game.STATE_VERSION);
     }
 
-    void persist(byte[] data) {
-        if (data == null) return; // Keep the last good game if serialization failed.
-        preferences.edit().putString(DATA, encode(data))
-                .putInt(VERSION, Game.STATE_VERSION)
-                .putString(SUPERSEDES, instance).apply();
+    // Capture the task ID on the UI thread. A later onSaveInstanceState
+    // must not make this earlier pause supersede the new task snapshot.
+    String instance() { return instance; }
+
+    Result persist(byte[] data, String task) {
+        if (data == null) return Result.FAILED;
+        GameBackup previous = GameBackup.read(backup);
+        long sequence = Math.max(preferences.getLong(SEQUENCE, 0),
+                previous == null ? 0 : previous.sequence) + 1;
+        // Even a failed commit updates Android's in-memory preferences.
+        // Change the sequence on every retry, including for identical data.
+        boolean saved;
+        try {
+            saved = preferences.edit().putString(DATA, encode(data))
+                    .putInt(VERSION, Game.STATE_VERSION).putString(SUPERSEDES, task)
+                    .putLong(SEQUENCE, sequence).commit();
+        } catch (SecurityException unavailable) {
+            saved = false;
+        }
+        if (saved) {
+            // Even if cleanup fails, this commit outranks the old copy.
+            try { backup.delete(); } catch (SecurityException ignored) { }
+            return Result.SAVED;
+        }
+        try {
+            new GameBackup(sequence, task, Game.STATE_VERSION, data).write(backup);
+            return Result.BACKUP;
+        } catch (IOException | SecurityException unavailable) {
+            return Result.FAILED;
+        }
     }
 
-    void restore(Bundle state, DroidChessController controller) {
-        // A background reply can supersede this particular instance. A save
-        // from another task must not displace an intact task snapshot.
+    /** Return true when the board came from the emergency copy. */
+    boolean restore(Bundle state, DroidChessController controller) {
         instance = state == null ? null : state.getString(INSTANCE);
-        boolean newer = instance != null && instance.equals(preferences.getString(SUPERSEDES, null));
-        if (newer && restorePreferences(controller))
-            return;
-        if (state != null && restoreInstance(state, controller))
-            return;
-        if (!newer)
-            restorePreferences(controller);
+        GameBackup copy = GameBackup.read(backup);
+        boolean useCopy = copy != null && copy.sequence >= preferences.getLong(SEQUENCE, 0);
+        String task = useCopy ? copy.supersedes : preferences.getString(SUPERSEDES, null);
+        // Only a later reply to this particular task can displace its intact snapshot.
+        boolean newer = instance != null && instance.equals(task);
+        if (!newer && state != null && restoreInstance(state, controller))
+            return false;
+        if (useCopy && controller.fromByteArray(copy.data, copy.version))
+            return true;
+        if (newer && useCopy && restoreInstance(state, controller))
+            return false;
+        if (!restorePreferences(controller) && newer && !useCopy)
+            restoreInstance(state, controller);
+        return false;
     }
 
     private boolean restoreInstance(Bundle state, DroidChessController controller) {
