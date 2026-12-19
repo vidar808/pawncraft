@@ -141,6 +141,9 @@ public interface GUIInterface {
     /** Return true if only main-line moves are to be kept. */
     boolean discardVariations();
 
+    /** Keep a private copy independently of PGN export preferences. */
+    default void checkpoint(Game.Change reason, String title, byte[] data) { }
+
     /** Save the current game to the auto-save file, if storage permission has been granted. */
     void autoSaveGameIfAllowed(String pgn);
 }

@@ -206,6 +206,7 @@ public class DroidFish extends AppCompatActivity
     private SharedPreferences settings;
     private ObjectCache cache;
     private GameStateStore gameState;
+    GameHistory history;
     private boolean restoredBackup;
     private Snackbar saveWarning;
     private final GameSaveQueue.Listener saveListener = this::showSaveStatus;
@@ -610,6 +611,7 @@ public class DroidFish extends AppCompatActivity
         ctrl.setGuiPaused(true);
         restoredBackup = gameState.restore(savedInstanceState, ctrl);
         ctrl.startGame();
+        history = new GameHistory(this, new File(getNoBackupFilesDir(), "game-history"));
         if (isChessUciImport) {
             handleChessUciImport(getIntent().getData());
         } else if (intentPgnOrFen != null) {
@@ -1472,6 +1474,7 @@ public class DroidFish extends AppCompatActivity
 
     private enum DrawerItemId {
         NEW_GAME,
+        HISTORY,
         SET_STRENGTH,
         EDIT_BOARD,
         EDIT_GAME,
@@ -1511,6 +1514,7 @@ public class DroidFish extends AppCompatActivity
             new DrawerItem(DrawerItemId.EDIT_BOARD, R.string.option_edit_board),
             new DrawerItem(DrawerItemId.EDIT_GAME, R.string.edit_game),
             new DrawerItem(DrawerItemId.FILE_MENU, R.string.option_file),
+            new DrawerItem(DrawerItemId.HISTORY, R.string.game_history),
             new DrawerItem(DrawerItemId.SELECT_BOOK, R.string.option_select_book),
             new DrawerItem(DrawerItemId.OPENING_EXPLORER, R.string.option_opening_explorer),
             new DrawerItem(DrawerItemId.REPERTOIRE_TRAINING, R.string.repertoire_training),
@@ -1596,6 +1600,9 @@ public class DroidFish extends AppCompatActivity
         switch (id) {
         case NEW_GAME:
             reShowDialog(NEW_GAME_DIALOG);
+            break;
+        case HISTORY:
+            history.show();
             break;
         case SET_STRENGTH:
             reShowDialog(SET_STRENGTH_DIALOG);
@@ -3995,6 +4002,22 @@ public class DroidFish extends AppCompatActivity
     private static String getAutoSaveFile() {
         String sep = File.separator;
         return FileUtil.storageRoot() + sep + pgnDir + sep + ".autosave.pgn";
+    }
+
+    @Override
+    public void checkpoint(Game.Change reason, String title, byte[] data) {
+        // Startup initializes a temporary game before restoring the task.
+        if (history != null) history.save(reason, title, data);
+    }
+
+    void checkpointRestored() {
+        setAutoMode(AutoMode.OFF);
+        speech.flushQueue();
+        newGameMode(GameMode.EDIT_GAME);
+        settings.edit().putInt("currFT", FT_NONE).apply();
+        setBoardFlip(true);
+        updateEngineTitle(ctrl.eloData().getEloToUse());
+        GameSaveQueue.save(gameState, ctrl.toByteArray());
     }
 
     @Override

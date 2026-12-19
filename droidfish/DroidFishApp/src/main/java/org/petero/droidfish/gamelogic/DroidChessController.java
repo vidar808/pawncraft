@@ -109,6 +109,7 @@ public class DroidChessController {
 
     /** Start a new game. */
     public final synchronized void newGame(GameMode gameMode, TimeControlData tcData) {
+        checkpoint(Game.Change.NEW_GAME);
         boolean updateGui = abortSearch();
         if (updateGui)
             updateGUI();
@@ -388,10 +389,47 @@ public class DroidChessController {
             updateGUI();
     }
 
-    /** Only replace the game after reading a complete snapshot. */
-    public final synchronized boolean fromByteArray(byte[] data, int version) {
+    private void checkpoint(Game.Change reason) {
+        if (game == null) return;
+        if ((reason == Game.Change.NEW_GAME || reason == Game.Change.REPLACE) &&
+                game.tree.rootNode.getFirstChild() == null &&
+                TextIO.startPosFEN.equals(TextIO.toFEN(game.tree.startPos)) &&
+                game.tree.rootNode.postComment.isEmpty() &&
+                game.treeHashSignature == Util.stringHash(game.tree.toPGN(pgnOptions)))
+            return;
+        gui.checkpoint(reason, checkpointTitle(), toByteArray());
+    }
+
+    private static String shortName(String value) {
+        String name = value.substring(0, Math.min(value.length(), 28)).replaceAll("\\p{Cntrl}", " ").trim();
+        return name.isEmpty() ? "?" : name;
+    }
+
+    public final synchronized String checkpointTitle() {
+        String white = shortName(game.tree.white);
+        String black = shortName(game.tree.black);
+        String label = white + " – " + black;
+        if (white.equals("?") && black.equals("?")) {
+            // Pasted games often have no headers. Show a short main line instead.
+            Node node = game.tree.rootNode;
+            StringBuilder line = new StringBuilder();
+            for (int i = 0; i < 4 && node.getFirstChild() != null; i++) {
+                node = node.getFirstChild();
+                if (i > 0) line.append(' ');
+                line.append(shortName(node.moveStr));
+            }
+            label = line.length() > 0 ? line.toString() : TextIO.toFEN(game.tree.startPos);
+        }
+        if (game.tree.currentNode == game.tree.rootNode) return label;
+        Position pos = game.currPos();
+        String move = EditTarget.numbered(game.tree.currentNode,
+                pos.fullMoveCounter - (pos.whiteMove ? 1 : 0), !pos.whiteMove);
+        return label + "  ·  " + move;
+    }
+
+    private Game decodeGame(byte[] data, int version) {
         if (version < 1 || version > Game.STATE_VERSION)
-            return false;
+            return null;
         try (DataInputStream dis = new DataInputStream(new ByteArrayInputStream(data))) {
             // Formats before v3 relied on the configured time control.
             TimeControlData tc = version < 3 ? game.timeController.tcData : new TimeControlData();
@@ -401,11 +439,37 @@ public class DroidChessController {
             restored.setGamePaused(true);
             restored.readFromStream(dis, version);
             restored.tree.translateMoves();
-            game = restored;
+            return restored;
         } catch (IOException | ChessParseError | IndexOutOfBoundsException | IllegalArgumentException e) {
-            return false;
+            return null;
         }
+    }
+
+    /** Only replace the game after reading a complete snapshot. */
+    public final synchronized boolean fromByteArray(byte[] data, int version) {
+        Game restored = decodeGame(data, version);
+        if (restored == null) return false;
+        game = restored;
         updateGameMode();
+        return true;
+    }
+
+    /** Open in edit mode so an engine cannot immediately change the restored position. */
+    public final synchronized boolean restoreCheckpoint(byte[] data, byte[] outgoing) {
+        // An engine or the player could have moved while the outgoing copy was written.
+        byte[] live = toByteArray();
+        if (live == null || live.length != outgoing.length) return false;
+        // The final int in a version 6 snapshot is the running turn's elapsed time.
+        for (int i = 0; i < live.length - 4; i++)
+            if (live[i] != outgoing[i]) return false;
+        Game restored = decodeGame(data, Game.STATE_VERSION);
+        if (restored == null) return false;
+        abortSearch();
+        game = restored;
+        gameTextListener.clear();
+        gameMode = new GameMode(GameMode.EDIT_GAME);
+        computerPlayer.uciNewGame();
+        startGame();
         return true;
     }
 
@@ -465,6 +529,7 @@ public class DroidChessController {
                 throw e;
             newGame.tree.translateMoves();
         }
+        checkpoint(Game.Change.REPLACE);
         searchId++;
         Game oldGame = game;
         game = newGame;
@@ -722,6 +787,8 @@ public class DroidChessController {
 
     /** Delete whole game sub-tree rooted at current position. */
     public final synchronized void removeSubTree() {
+        if (game.getLastMove() != null || game.canRedoMove())
+            checkpoint(Game.Change.VARIATION);
         abortSearch();
         game.removeSubTree();
         updateComputeThreads();
@@ -819,6 +886,7 @@ public class DroidChessController {
 
     /** Set PGN header tags and values. */
     public final synchronized void setHeaders(Map<String,String> headers) {
+        if (!headers.isEmpty()) checkpoint(Game.Change.HEADERS);
         boolean resultChanged = game.tree.setHeaders(headers);
         gameTextListener.clear();
         if (resultChanged) {
@@ -1274,6 +1342,7 @@ public class DroidChessController {
 
     private void updateGameMode() {
         if (game != null) {
+            if (game.beforeEdit == null) game.beforeEdit = this::checkpoint;
             boolean gamePaused = !gameMode.clocksActive() || (humansTurn() && guiPaused);
             game.setGamePaused(gamePaused);
             updateRemainingTime();

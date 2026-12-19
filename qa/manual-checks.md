@@ -73,6 +73,15 @@ Use disposable app data and two debug builds signed with the same certificate. K
 6. On an isolated debug emulator, save the game normally and stop the app. Record the permissions of the test app’s `shared_prefs` directory and the hash of its preferences XML. Using `run-as app.pawncraft`, make only that directory read-only for this test. Reopen, change the annotation and press Home. Return to the board and check for the recovery copy warning. Force-stop and cold-start the app. Check that the latest annotation survived, the XML hash is unchanged and a single `no_backup/game-recovery.bin` exists.
 7. With preferences still blocked, record the recovery file hash and temporarily make `no_backup` read-only too. Make another distinct edit and background the app. On return, check the unsaved changes warning. Both file hashes must be unchanged. Restore the original permissions in all cases. Tap Retry and check the warning clears, the recovery file disappears and the current edit survives a cold start. Repeat with a cold start before Retry to check that the previous recovery copy survived the failed write. This does not simulate total device exhaustion. Keep host disks outside the fixture.
 
+### DATA-02 game history
+
+Use a disposable test installation. From the left menu select **Game history**. This private history keeps the newest 20 checkpoints within 8 MiB total and removes entries 30 days old at startup or the next history operation. Clearing history leaves the current board and PGNs alone.
+
+1. Start a two-player game with a commented variation and a glyph. Leave the variation selected. Edit its comment, delete the line and start a new game. Play a different move. Press Home, wait for stop, terminate the app and launch it again.
+2. Open history. Check the newest entry, player labels, selected move and time. Pick the checkpoint before removing the line. Cancel and verify that the new board is unchanged. Repeat and confirm. Check the selected variation, edited comment, glyph and main line in Edit Game mode. The engine must not move. Repeat with the earlier annotation checkpoint.
+3. Restore the entry labelled **Before restore** and verify the previous game. Try clearing history, cancel once and then confirm. Check the empty state and that the board and exported PGNs are unchanged.
+4. Repeat without shared storage permission. For controlled failures, run `CheckpointStoreTest` and the `android-ui` checkpoint group. Verify a failed restore never replaces the current board. Checkpoints are local to this installation. Export a PGN for permanent storage.
+
 ### DATA-01 walkthrough
 
 Use a disposable collection with two named games, a variation, and a comment. Keep a copy and record its SHA-256. Run `PgnProviderTest` on API 29 or later for controlled provider faults, and `PgnRecoveryTest` for activity results. Test the real system picker separately.

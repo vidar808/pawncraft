@@ -22,6 +22,11 @@ GROUPS = {
         ],
         "BoardAnimationTest": ["completedMoveHasNoStaleAnimationFrame"],
     },
+    "checkpoints": {"GameHistoryTest": [
+        "newGameRestoreCancelAndReturnToOutgoingBoard", "annotationAndDeletedBranchCanBeRecovered",
+        "failedImportAndStaleRestoreDoNotReplaceTheBoard", "damagedCopyAndClearHistoryLeaveBoardAlone",
+        "discardVariationsKeepsABeforeMoveCheckpoint",
+    ]},
     "history-recovery": {
         "MoveHistoryTest": [
             "browseAndActivateRepeatedMovesInDifferentBranches", "tabReturnsAndRebuildKeepsUnplayedCursor",
