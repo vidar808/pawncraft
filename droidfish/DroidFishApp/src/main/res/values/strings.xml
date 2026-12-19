@@ -172,6 +172,15 @@ If you are running on battery power, it is recommended that you change settings 
     <string name="library_search">Player, event or moves</string>
     <string name="library_favorites">Favorites</string>
     <string name="library_star">Favorite</string>
+    <string name="library_backup">Back up all</string>
+    <string name="library_restore">Restore backup</string>
+    <string name="library_merge">Merge games</string>
+    <string name="library_backup_explain">Save every game, including favorites and annotations, even when the list is filtered. The backup is unencrypted. Choose a private location.</string>
+    <string name="library_restore_explain">Merge the selected Pawncraft backup into this library? Existing games stay. Identical games keep a favorite mark from either copy. Your current board stays open.</string>
+    <string name="library_backed_up">Library backup saved and verified</string>
+    <string name="library_restored">Games added: %1$d · Favorites added: %2$d</string>
+    <string name="library_backup_failed">Could not verify the backup. The new file may be incomplete. Check storage and try a new file.</string>
+    <string name="library_restore_failed">Could not restore the backup. Choose a complete, supported Pawncraft .pcgames file. No games or favorites were changed.</string>
     <string name="library_save">Save game</string>
     <string name="library_import">Import PGN</string>
     <string name="library_export">Export PGN</string>

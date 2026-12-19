@@ -1804,6 +1804,8 @@ public class DroidFish extends AppCompatActivity
             // QR scanning is now handled inside NetworkEngineConfig Activity
             break;
         case GameLibrary.IMPORT:
+        case GameLibrary.BACKUP:
+        case GameLibrary.RESTORE:
         case GameLibrary.EXPORT:
             library.result(requestCode, resultCode, data);
             break;

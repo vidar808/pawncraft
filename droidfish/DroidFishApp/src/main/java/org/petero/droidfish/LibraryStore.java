@@ -3,7 +3,6 @@ package org.petero.droidfish;
 import android.content.ContentValues;
 import android.content.Context;
 import android.database.Cursor;
-import android.database.DatabaseUtils;
 import android.database.sqlite.SQLiteDatabase;
 import android.database.sqlite.SQLiteOpenHelper;
 
@@ -81,7 +80,7 @@ final class LibraryStore extends SQLiteOpenHelper {
         try (Cursor c = getReadableDatabase().rawQuery("SELECT pgn FROM games WHERE id=?",
                 new String[]{Long.toString(id)})) {
             if (!c.moveToFirst()) throw new IOException("Game unavailable");
-            return new String(c.getBlob(0), UTF_8);
+            return UTF_8.newDecoder().decode(ByteBuffer.wrap(c.getBlob(0))).toString();
         }
     }
 
@@ -120,11 +119,7 @@ final class LibraryStore extends SQLiteOpenHelper {
         if (games.size() > MAX_GAMES) throw new TooLarge();
         if (!games.isEmpty() && !new String(bytes, 0, (int) games.get(0).startPos, UTF_8).trim().isEmpty())
             throw new IOException("Unexpected PGN prefix");
-        SQLiteDatabase db = getWritableDatabase();
-        db.beginTransaction();
-        try {
-            Index index = index();
-            int added = 0;
+        return merge(receiver -> {
             // Also accept a single game without tags.
             for (int i = 0; i < Math.max(1, games.size()); i++) {
                 String pgn = text;
@@ -132,25 +127,67 @@ final class LibraryStore extends SQLiteOpenHelper {
                     PGNFile.GameInfo game = games.get(i);
                     pgn = new String(bytes, (int) game.startPos, (int) (game.endPos - game.startPos), UTF_8);
                 }
-                pgn = pgn.trim() + "\n";
-                byte[] data = pgn.getBytes(UTF_8);
-                if (data.length > GAME_LIMIT) throw new TooLarge();
-                if (DatabaseUtils.longForQuery(db,
-                        "SELECT EXISTS(SELECT 1 FROM games WHERE size=? AND pgn=CAST(? AS BLOB))",
-                        new String[]{Integer.toString(data.length), pgn}) != 0) continue;
-                if (index.entries.size() + added >= MAX_GAMES || index.bytes + data.length > MAX_BYTES)
-                    throw new Full();
-                LibraryPgn parsed = new LibraryPgn(pgn);
-                ContentValues values = new ContentValues();
-                values.put("pgn", data);
-                values.put("size", data.length);
-                values.put("label", parsed.label());
-                db.insertOrThrow("games", null, values);
-                index.bytes += data.length;
-                added++;
+                receiver.accept(pgn, false);
             }
+        }).added;
+    }
+
+    static final class Summary {
+        int added, starred;
+    }
+
+    interface BackupSource {
+        InputStream open() throws IOException;
+    }
+
+    Summary restore(BackupSource source) throws IOException {
+        return merge(receiver -> {
+            try (InputStream input = source.open()) {
+                if (input == null) throw new IOException("Missing backup");
+                LibraryBackup.read(input, receiver);
+            }
+        });
+    }
+
+    private interface Source {
+        void read(LibraryBackup.Receiver receiver) throws IOException;
+    }
+
+    private Summary merge(Source source) throws IOException {
+        SQLiteDatabase db = getWritableDatabase();
+        db.beginTransaction();
+        try {
+            Summary result = new Summary();
+            Index index = index();
+            source.read((text, star) -> {
+                String pgn = text.trim() + "\n";
+                byte[] bytes = pgn.getBytes(UTF_8);
+                if (bytes.length > GAME_LIMIT) throw new TooLarge();
+                try (Cursor c = db.rawQuery(
+                        "SELECT id,favorite FROM games WHERE size=? AND pgn=CAST(? AS BLOB)",
+                        new String[]{Integer.toString(bytes.length), pgn})) {
+                    if (c.moveToFirst()) {
+                        if (star && c.getInt(1) == 0) {
+                            favorite(c.getLong(0), true);
+                            result.starred++;
+                        }
+                        return;
+                    }
+                }
+                if (index.entries.size() + result.added >= MAX_GAMES ||
+                        index.bytes + bytes.length > MAX_BYTES) throw new Full();
+                ContentValues values = new ContentValues();
+                values.put("pgn", bytes);
+                values.put("size", bytes.length);
+                values.put("label", new LibraryPgn(pgn).label());
+                values.put("favorite", star);
+                db.insertOrThrow("games", null, values);
+                index.bytes += bytes.length;
+                result.added++;
+                if (star) result.starred++;
+            });
             db.setTransactionSuccessful();
-            return added;
+            return result;
         } finally {
             db.endTransaction();
         }

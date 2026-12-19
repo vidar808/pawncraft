@@ -12,7 +12,15 @@ Tap a game to preview it. Check **Favorite** to keep it in your favorites. **Ope
 
 **Import PGN** accepts one UTF-8 file at a time. Use headers for multiple games and end each with a result or `*`. A file can contain up to 500 games and use up to 2 MiB. Each game can use 256 KiB. The reader limits move symbols to 2,048 and nested variations to 32 levels. If a game fails validation or the collection would exceed 500 games or 16 MiB of PGN, the whole import is canceled.
 
-Games have no expiry. The library is private to this installation. Before uninstalling or clearing app data, use **Export PGN** in each preview to save a copy elsewhere. **Delete from library** asks for confirmation and leaves exported files alone.
+Games have no expiry. The library is private to this installation. **Delete from library** asks for confirmation and leaves exported files alone.
+
+### Move or back up a library
+
+1. Once you have saved a game in **Menu > Game library**, choose **Back up all**. Save the new `.pcgames` file outside the app. It contains every saved game, including annotations and favorites, even when a filter hides some games. The file is unencrypted. Choose a private location.
+2. Wait for the verified backup message before clearing app data or uninstalling. Keep the previous backup until the new one is verified. A provider that cannot read back the new file may leave an incomplete copy.
+3. On the other device, open **Game library > Restore backup**, select the file and choose **Merge games**. An empty library gets the original order. Existing games stay in place. New games appear first. Identical PGN text is added only once and remains a favorite if either copy was starred.
+
+If the backup is damaged, unsupported or would exceed 500 games or 16 MiB of PGN, the merge is canceled. The current board, history and settings stay on the device. For a chess app that reads PGN, use **Export PGN** in a game preview.
 
 ## Where the app keeps files
 

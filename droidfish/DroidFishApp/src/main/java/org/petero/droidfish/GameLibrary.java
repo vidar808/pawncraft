@@ -27,7 +27,7 @@ import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
 
 final class GameLibrary {
-    static final int IMPORT = 17, EXPORT = 18;
+    static final int IMPORT = 17, EXPORT = 18, BACKUP = 19, RESTORE = 20;
     private static final String EXPORT_ID = "libraryExport";
     static final Executor worker = Executors.newSingleThreadExecutor();
     private final DroidFish board;
@@ -132,11 +132,24 @@ final class GameLibrary {
         filter.run();
         AlertDialog dialog = new AlertDialog.Builder(board).setTitle(R.string.game_library)
                 .setView(view).setNegativeButton(R.string.cancel, null)
-                .setNeutralButton(R.string.library_import, (d, i) -> pick(0))
+                .setNeutralButton(R.string.library_import, (d, i) -> pick(IMPORT, 0))
                 .setPositiveButton(R.string.library_save, (d, i) -> {
                     String pgn = board.ctrl.libraryPgn();
                     submit(R.string.library_invalid, store -> added(store.add(pgn)));
                 }).show();
+        View backup = view.findViewById(R.id.library_backup);
+        backup.setEnabled(!index.entries.isEmpty());
+        backup.setOnClickListener(v -> new AlertDialog.Builder(board)
+                .setTitle(R.string.library_backup).setMessage(R.string.library_backup_explain)
+                .setNegativeButton(R.string.cancel, null)
+                .setPositiveButton(R.string.library_backup, (d, i) -> {
+                    dialog.dismiss();
+                    pick(BACKUP, 0);
+                }).show());
+        view.findViewById(R.id.library_restore).setOnClickListener(v -> {
+            dialog.dismiss();
+            pick(RESTORE, 0);
+        });
         list.setOnItemClickListener((parent, row, position, id) -> {
             LibraryStore.Entry entry = items.getItem(position);
             dialog.dismiss();
@@ -159,7 +172,7 @@ final class GameLibrary {
             return () -> {};
         }));
         AlertDialog dialog = new AlertDialog.Builder(board).setTitle(entry.label).setView(view)
-                .setNeutralButton(R.string.library_export, (d, i) -> pick(entry.id))
+                .setNeutralButton(R.string.library_export, (d, i) -> pick(EXPORT, entry.id))
                 .setPositiveButton(R.string.library_open, (d, i) -> board.history.openLibraryGame(snapshot))
                 .setNegativeButton(R.string.cancel, (d, i) -> show())
                 .setOnCancelListener(d -> show()).show();
@@ -176,14 +189,19 @@ final class GameLibrary {
                         }).show());
     }
 
-    private void pick(long id) {
+    private void pick(int request, long id) {
         exportId = id;
-        Intent intent = new Intent(id == 0 ? Intent.ACTION_OPEN_DOCUMENT : Intent.ACTION_CREATE_DOCUMENT)
+        boolean create = request == EXPORT || request == BACKUP;
+        Intent intent = new Intent(create ? Intent.ACTION_CREATE_DOCUMENT : Intent.ACTION_OPEN_DOCUMENT)
                 .addCategory(Intent.CATEGORY_OPENABLE);
-        if (id == 0) intent.setType("*/*");
-        else intent.setType("application/x-chess-pgn").putExtra(Intent.EXTRA_TITLE, "game-" + id + ".pgn");
+        if (request == BACKUP)
+            intent.setType("application/octet-stream").putExtra(Intent.EXTRA_TITLE, "Pawncraft.pcgames");
+        else if (request == EXPORT)
+            intent.setType("application/x-chess-pgn").putExtra(Intent.EXTRA_TITLE, "game-" + id + ".pgn");
+        else
+            intent.setType("*/*");
         try {
-            board.startActivityForResult(intent, id == 0 ? IMPORT : EXPORT);
+            board.startActivityForResult(intent, request);
         } catch (ActivityNotFoundException | SecurityException e) {
             exportId = 0;
             DroidFishApp.toast(R.string.no_file_picker, Toast.LENGTH_LONG);
@@ -198,6 +216,25 @@ final class GameLibrary {
             return;
         }
         Uri uri = data == null ? null : data.getData();
+        if (request == BACKUP) {
+            submit(R.string.library_backup_failed, store -> {
+                StorageImport.writeDocument(board, uri, out -> LibraryBackup.write(store, out));
+                return () -> DroidFishApp.toast(R.string.library_backed_up, Toast.LENGTH_LONG);
+            });
+            return;
+        }
+        if (request == RESTORE) {
+            if (uri == null || !"content".equals(uri.getScheme())) {
+                failure(R.string.library_restore_failed).run();
+                return;
+            }
+            new AlertDialog.Builder(board).setTitle(R.string.library_restore)
+                    .setMessage(R.string.library_restore_explain)
+                    .setNegativeButton(R.string.cancel, (d, i) -> show())
+                    .setOnCancelListener(d -> show())
+                    .setPositiveButton(R.string.library_merge, (d, i) -> restore(uri)).show();
+            return;
+        }
         submit(request == IMPORT ? R.string.library_invalid : R.string.pgn_export_recovery, store -> {
             if (uri == null || !"content".equals(uri.getScheme())) throw new IOException("Missing URI");
             if (request == IMPORT) {
@@ -207,6 +244,19 @@ final class GameLibrary {
             }
             StorageImport.writeText(board, uri, store.read(id));
             return () -> DroidFishApp.toast(R.string.game_exported, Toast.LENGTH_SHORT);
+        });
+    }
+
+    private void restore(Uri uri) {
+        submit(R.string.library_restore_failed, store -> {
+            LibraryStore.Summary result = store.restore(() -> board.getContentResolver().openInputStream(uri));
+            return () -> {
+                search = "";
+                favorites = false;
+                DroidFishApp.toast(board.getString(R.string.library_restored, result.added, result.starred),
+                        Toast.LENGTH_LONG);
+                show();
+            };
         });
     }
 }

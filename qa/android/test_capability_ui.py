@@ -22,11 +22,18 @@ GROUPS = {
         ],
         "BoardAnimationTest": ["completedMoveHasNoStaleAnimationFrame"],
     },
-    "library": {"GameLibraryTest": [
-        "searchFavoriteAndConfirmDeletion", "saveOpenAndClearHistoryIndependently",
-        "byteLimitAndHeaderlessGameSurviveReopen", "failedCheckpointRefusesLibraryOpen",
-        "rejectBadBatchAndOverflowWithoutEviction", "importAndExportSelectedGameThroughDocuments",
-    ]},
+    "library": {
+        "GameLibraryTest": [
+            "searchFavoriteAndConfirmDeletion", "saveOpenAndClearHistoryIndependently",
+            "byteLimitAndHeaderlessGameSurviveReopen", "failedCheckpointRefusesLibraryOpen",
+            "rejectBadBatchAndOverflowWithoutEviction", "importAndExportSelectedGameThroughDocuments",
+        ],
+        "LibraryBackupTest": [
+            "mergeKeepsExistingGamesAndBothSetsOfFavorites", "invalidOrInterruptedBackupRollsBackGamesAndStars",
+            "fullLibraryRoundTripAndCapacityRollback", "filteredBackupAndConfirmedRestoreThroughDocuments",
+            "pickerCancellationAndWrongFileKeepLibrary", "emptyLibraryAndPartialExportFailWithoutChangingSource",
+        ],
+    },
     "checkpoints": {"GameHistoryTest": [
         "newGameRestoreCancelAndReturnToOutgoingBoard", "annotationAndDeletedBranchCanBeRecovered",
         "failedImportAndStaleRestoreDoNotReplaceTheBoard", "damagedCopyAndClearHistoryLeaveBoardAlone",
