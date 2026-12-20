@@ -3,7 +3,6 @@ package org.petero.droidfish;
 import android.app.Activity;
 import android.app.Instrumentation;
 import android.content.Intent;
-import android.graphics.Rect;
 import android.net.Uri;
 import android.os.SystemClock;
 import android.util.TypedValue;
@@ -41,11 +40,13 @@ import static androidx.test.espresso.matcher.RootMatchers.isDialog;
 import static androidx.test.espresso.matcher.ViewMatchers.hasFocus;
 import static androidx.test.espresso.matcher.ViewMatchers.isCompletelyDisplayed;
 import static androidx.test.espresso.matcher.ViewMatchers.isDisplayed;
+import static androidx.test.espresso.matcher.ViewMatchers.isEnabled;
 import static androidx.test.espresso.matcher.ViewMatchers.withId;
 import static androidx.test.espresso.matcher.ViewMatchers.withText;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasToString;
+import static org.hamcrest.Matchers.not;
 import static org.junit.Assert.*;
 
 public class GameLibraryTest extends BoardTestFixture {
@@ -80,7 +81,7 @@ public class GameLibraryTest extends BoardTestFixture {
         onView(withId(R.id.white_clock)).perform(click());
         TestWindows.retry(() -> onData(hasToString(activity.getString(R.string.game_library)))
                 .inAdapterView(withId(R.id.left_drawer)).perform(click()));
-        TestWindows.retry(() -> onView(withId(R.id.library_usage)).inRoot(isDialog())
+        TestWindows.retry(() -> onView(withId(R.id.library_search)).inRoot(isDialog())
                 .check(matches(isDisplayed())));
     }
 
@@ -115,11 +116,14 @@ public class GameLibraryTest extends BoardTestFixture {
             assertTrue(v.requestFocus());
         });
         for (int id : new int[]{R.id.library_select, R.id.library_filters, R.id.library_stats,
-                R.id.library_import, R.id.library_save, R.id.library_backup, R.id.library_restore,
-                R.id.library_games, android.R.id.button2})
+                R.id.library_games, android.R.id.button2, android.R.id.button1,
+                R.id.library_files, R.id.library_search})
             tabTo(id, false);
+        tabTo(R.id.library_files, true);
+        tabTo(android.R.id.button1, true);
+        tabTo(android.R.id.button2, true);
         tabTo(R.id.library_games, true);
-        tabTo(R.id.library_restore, true);
+        tabTo(R.id.library_stats, true);
         tap(android.R.id.button2);
     }
 
@@ -137,8 +141,7 @@ public class GameLibraryTest extends BoardTestFixture {
             params.height = Math.round(128 * list.getResources().getDisplayMetrics().density);
             params.weight = 0;
             list.setLayoutParams(params);
-            for (int id : new int[]{R.id.library_import, R.id.library_save,
-                    R.id.library_backup, R.id.library_restore}) {
+            for (int id : new int[]{R.id.library_select, R.id.library_filters, R.id.library_stats}) {
                 TextView button = list.findViewById(id);
                 button.setTextSize(TypedValue.COMPLEX_UNIT_PX, 1.3f * button.getTextSize());
             }
@@ -148,15 +151,42 @@ public class GameLibraryTest extends BoardTestFixture {
             if (error != null) throw error;
             ListView list = (ListView) view;
             assertTrue(list.canScrollVertically(1));
-            Rect bounds = new Rect();
-            list.offsetDescendantRectToMyCoords(list.findViewById(R.id.library_import), bounds);
-            list.scrollListBy(bounds.top);
+            assertTrue("The first game should be visible below the actions", list.getChildCount() > 1);
+            list.scrollListBy(list.getChildAt(0).getHeight());
         });
-        for (int id : new int[]{R.id.library_import, R.id.library_save, android.R.id.button2})
+        for (int id : new int[]{R.id.library_files, android.R.id.button1, android.R.id.button2})
             onView(withId(id)).inRoot(isDialog()).check(matches(isCompletelyDisplayed()));
         choose("Anna");
         onView(withId(R.id.library_pgn)).inRoot(isDialog()).check(matches(withText(A)));
         tap(android.R.id.button2);
+        tap(android.R.id.button2);
+        assertEquals(before, activity.ctrl.libraryPgn());
+    }
+
+    @Test public void filesAndStorageRespectLibraryAndKeepSearch() throws Exception {
+        String before = activity.ctrl.libraryPgn();
+        open();
+        onView(withId(R.id.library_import)).inRoot(isDialog()).check(matches(isDisplayed()));
+        tap(R.id.library_files);
+        onView(withId(R.id.library_backup)).inRoot(isDialog()).check(matches(not(isEnabled())));
+        onView(withId(R.id.library_restore)).inRoot(isDialog()).check(matches(isEnabled()));
+        tap(android.R.id.button2);
+        tap(android.R.id.button2);
+        try (LibraryStore db = store()) { db.add(A + "\n" + B); }
+        open();
+        onView(withId(R.id.library_search)).inRoot(isDialog()).perform(replaceText("missing"));
+        onView(withId(R.id.library_import)).inRoot(isDialog()).check(matches(not(isDisplayed())));
+        tap(R.id.library_files);
+        onView(withId(R.id.library_backup)).inRoot(isDialog()).check(matches(isEnabled()));
+        onView(withId(R.id.library_usage)).inRoot(isDialog()).check(matches(not(isDisplayed())));
+        tap(R.id.library_storage);
+        onView(withId(R.id.library_usage)).inRoot(isDialog())
+                .check(matches(withText(containsString("2 of 500 games"))));
+        tap(R.id.library_storage);
+        onView(withId(R.id.library_usage)).inRoot(isDialog()).check(matches(not(isDisplayed())));
+        tap(R.id.library_backup);
+        tap(android.R.id.button2);
+        onView(withId(R.id.library_search)).inRoot(isDialog()).check(matches(withText("missing")));
         tap(android.R.id.button2);
         assertEquals(before, activity.ctrl.libraryPgn());
     }
@@ -201,7 +231,8 @@ public class GameLibraryTest extends BoardTestFixture {
             } catch (ChessParseError e) { throw new AssertionError(e); }
         });
         open();
-        tap(R.id.library_save);
+        onView(withId(android.R.id.button1)).inRoot(isDialog()).check(matches(withText(R.string.library_save)));
+        tap(android.R.id.button1);
         tap(android.R.id.button2);
         main(() -> {
             try {
@@ -251,6 +282,10 @@ public class GameLibraryTest extends BoardTestFixture {
             assertEquals(1, db.add(B));
             assertThrows(IOException.class, () -> db.read(first));
         }
+        open();
+        onView(withId(R.id.library_capacity)).inRoot(isDialog())
+                .check(matches(withText(containsString("500 of 500 games"))));
+        tap(android.R.id.button2);
     }
 
     @Test public void byteLimitAndHeaderlessGameSurviveReopen() throws Exception {

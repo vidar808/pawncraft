@@ -271,6 +271,10 @@ If you are running on battery power, it is recommended that you change settings 
     <string name="library_open_hint">Open in Edit Game mode. Your current board will be saved in Game history first.</string>
     <string name="library_delete">Delete from library</string>
     <string name="library_question">Delete this saved game from this device?\n\n%1$s</string>
+    <string name="library_files">Files</string>
+    <string name="library_storage">Storage details</string>
+    <string name="library_hide_storage">Hide storage details</string>
+    <string name="library_capacity">Library at capacity · %1$s</string>
     <string name="library_usage">%1$d of %2$d games · %3$d KiB of %4$d MiB</string>
     <string name="library_empty">Save the current game or import a PGN file. Games stay on this device until you delete them or clear app data.</string>
     <string name="library_no_matches">No games match these filters.</string>

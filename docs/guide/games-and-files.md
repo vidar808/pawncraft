@@ -6,13 +6,15 @@ How to open, save and share games, set up a position, and install endgame tableb
 
 ## Game library
 
-Scroll to the top of the game list to find the library actions. Search and **Cancel** stay in place as you scroll. With a keyboard, use Tab and Shift+Tab to move between controls and the arrow keys to browse games.
+Search, **Favorites**, **Files**, **Cancel** and **Save game** stay in place as you scroll. Scroll to the top of the games for **Select**, **Filters**, **Stats** and any available undo. With a keyboard, use Tab and Shift+Tab to move between controls and the arrow keys to browse games.
 
 Choose **Menu > Game library > Save game** to keep a PGN copy of the current game with its comments, variations and annotations. Saving a changed game adds another copy. Identical PGN text is skipped. Search by player, event, date or the first few moves and select **Favorites** to narrow the list.
 
 Tap a game to preview it. Check **Favorite** to keep it in your favorites. **Open** starts at the initial position in Edit Game mode. To return to the previous board, use **Menu > Game history**. Clearing history leaves saved games alone.
 
-**Import PGN** accepts one UTF-8 file at a time. Use headers for multiple games and end each with a result or `*`. A file can contain up to 500 games and use up to 2 MiB. Each game can use 256 KiB. The reader limits move symbols to 2,048 and nested variations to 32 levels. If a game fails validation or the collection would exceed 500 games or 16 MiB of PGN, the whole import is canceled.
+Choose **Files > Storage details** to see the game count and space used across the whole library. Tap **Hide storage details** to collapse it. The list shows a warning when you reach either limit.
+
+Choose **Files > Import PGN** to import one UTF-8 file at a time. An empty library also offers **Import PGN** directly. Use headers for multiple games and end each with a result or `*`. A file can contain up to 500 games and use up to 2 MiB. Each game can use 256 KiB. The reader limits move symbols to 2,048 and nested variations to 32 levels. If a game fails validation or the collection would exceed 500 games or 16 MiB of PGN, the whole import is canceled.
 
 Games have no expiry. The library is private to this installation. **Delete from library** asks for confirmation and leaves exported files alone.
 
@@ -56,9 +58,9 @@ To share selected games instead, choose **Export PGN** and create a new file. Ga
 
 ### Move or back up a library
 
-1. Once you have saved a game in **Menu > Game library**, choose **Back up all**. Save the new `.pcgames` file outside the app. It contains every saved game, including collections, tags, annotations and favorites, even when a filter hides some games. The file is unencrypted. Choose a private location.
+1. Once you have saved a game in **Menu > Game library**, choose **Files > Back up all**. Save the new `.pcgames` file outside the app. It contains every saved game, including collections, tags, annotations and favorites, even when a filter hides some games. The file is unencrypted. Choose a private location.
 2. Wait for the verified backup message before clearing app data or uninstalling. Keep the previous backup until the new one is verified. A provider that cannot read back the new file may leave an incomplete copy.
-3. On the other device, open **Game library > Restore backup**, select the file and choose **Merge games**. An empty library gets the original order. Existing games stay in place. New games appear first. Identical PGN text is added only once and remains a favorite if either copy was starred. Identical games keep the collections and tags from both copies. If combining names would exceed either eight-name limit, the entire merge is canceled.
+3. On the other device, open **Game library > Files > Restore backup**, select the file and choose **Merge games**. An empty library gets the original order. Existing games stay in place. New games appear first. Identical PGN text is added only once and remains a favorite if either copy was starred. Identical games keep the collections and tags from both copies. If combining names would exceed either eight-name limit, the entire merge is canceled.
 
 Libraries without collections or tags still produce version 1 backups. Organized libraries use version 2. This app reads both versions. Update older installations before restoring a version 2 backup. The 16 MiB limit covers PGN content. Names and their length fields add at most 1,298,000 bytes per backup.
 

@@ -176,7 +176,7 @@ public class LibraryBackupTest extends BoardTestFixture {
             activity.library = new GameLibrary(activity, file(name));
             activity.library.show();
         });
-        TestWindows.retry(() -> onView(withId(R.id.library_usage)).inRoot(isDialog())
+        TestWindows.retry(() -> onView(withId(R.id.library_search)).inRoot(isDialog())
                 .check(matches(isDisplayed())));
     }
 
@@ -215,6 +215,7 @@ public class LibraryBackupTest extends BoardTestFixture {
                         Activity.RESULT_OK, new Intent().setData(uri)));
             show("source");
             tap(R.id.library_favorites);
+            tap(R.id.library_files);
             tap(R.id.library_backup);
             tap(android.R.id.button1);
             drain();
@@ -227,10 +228,12 @@ public class LibraryBackupTest extends BoardTestFixture {
             }
             assertArrayEquals(before, TestFiles.read(document));
             show("copy");
+            tap(R.id.library_files);
             tap(R.id.library_restore);
             tap(android.R.id.button2);
             drain();
             try (LibraryStore db = store("copy")) { assertTrue(db.index().entries.isEmpty()); }
+            tap(R.id.library_files);
             tap(R.id.library_restore);
             tap(android.R.id.button1);
             drain();
@@ -251,6 +254,7 @@ public class LibraryBackupTest extends BoardTestFixture {
             Intents.intending(hasAction(Intent.ACTION_OPEN_DOCUMENT)).respondWith(
                     new Instrumentation.ActivityResult(Activity.RESULT_CANCELED, null));
             show("copy");
+            tap(R.id.library_files);
             tap(R.id.library_restore);
             tap(android.R.id.button2);
             Intents.intended(hasAction(Intent.ACTION_OPEN_DOCUMENT));

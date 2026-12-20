@@ -4,6 +4,8 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.content.res.Configuration;
+import android.graphics.Rect;
 import android.database.sqlite.SQLiteException;
 import android.net.Uri;
 import android.os.Bundle;
@@ -11,9 +13,11 @@ import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.KeyEvent;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.ArrayAdapter;
 import android.widget.CheckBox;
 import android.widget.EditText;
+import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -135,15 +139,22 @@ final class GameLibrary {
         View actions = board.getLayoutInflater().inflate(R.layout.library_actions, list, false);
         list.addHeaderView(actions);
         list.setItemsCanFocus(true);
-        TextView usage = actions.findViewById(R.id.library_usage);
-        usage.setText(board.getString(R.string.library_usage, index.entries.size(),
-                LibraryStore.MAX_GAMES, (index.bytes + 1023) / 1024, LibraryStore.MAX_BYTES >> 20));
+        boolean emptyLibrary = index.entries.isEmpty();
+        actions.findViewById(R.id.library_tools).setVisibility(emptyLibrary ? View.GONE : View.VISIBLE);
+        actions.findViewById(R.id.library_import).setVisibility(emptyLibrary ? View.VISIBLE : View.GONE);
+        String usage = board.getString(R.string.library_usage, index.entries.size(),
+                LibraryStore.MAX_GAMES, (index.bytes + 1023) / 1024, LibraryStore.MAX_BYTES >> 20);
+        if (index.entries.size() >= LibraryStore.MAX_GAMES || index.bytes >= LibraryStore.MAX_BYTES) {
+            TextView warning = actions.findViewById(R.id.library_capacity);
+            warning.setText(board.getString(R.string.library_capacity, usage));
+            warning.setVisibility(View.VISIBLE);
+        }
         EditText query = view.findViewById(R.id.library_search);
         CheckBox stars = view.findViewById(R.id.library_favorites);
         query.setText(search);
         stars.setChecked(favorites);
         TextView empty = actions.findViewById(R.id.library_empty);
-        empty.setText(index.entries.isEmpty() ? R.string.library_empty : R.string.library_no_matches);
+        empty.setText(emptyLibrary ? R.string.library_empty : R.string.library_no_matches);
         ArrayAdapter<LibraryStore.Entry> items = new ArrayAdapter<>(board, android.R.layout.simple_list_item_1);
         list.setAdapter(items);
         TextView active = actions.findViewById(R.id.library_active);
@@ -180,17 +191,29 @@ final class GameLibrary {
             @Override public void afterTextChanged(Editable s) { filter.run(); }
         });
         filter.run();
-        AlertDialog dialog = new AlertDialog.Builder(board).setTitle(R.string.game_library)
-                .setView(view).setNegativeButton(R.string.cancel, null).show();
+        // Share the title row with search on wide, short displays to leave room for games.
+        Configuration config = board.getResources().getConfiguration();
+        boolean wide = config.orientation == Configuration.ORIENTATION_LANDSCAPE && config.screenWidthDp >= 540;
+        if (wide) {
+            LinearLayout header = view.findViewById(R.id.library_header);
+            header.setOrientation(LinearLayout.HORIZONTAL);
+            for (int i = 0; i < header.getChildCount(); i++)
+                header.getChildAt(i).setLayoutParams(new LinearLayout.LayoutParams(
+                        0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        }
+        AlertDialog dialog = new AlertDialog.Builder(board).setView(view)
+                .setNegativeButton(R.string.cancel, null)
+                .setPositiveButton(R.string.library_save, (d, i) -> {
+                    String pgn = board.ctrl.libraryPgn();
+                    submit(R.string.library_invalid, store -> added(store.add(pgn)));
+                }).show();
+        if (wide) dialog.getWindow().setLayout(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
         tabOrder(dialog, query, stars, actions, list, items);
+        view.findViewById(R.id.library_files).setOnClickListener(v -> files(dialog, emptyLibrary, usage));
         actions.findViewById(R.id.library_import).setOnClickListener(v -> {
             dialog.dismiss();
             pick(IMPORT);
-        });
-        actions.findViewById(R.id.library_save).setOnClickListener(v -> {
-            String pgn = board.ctrl.libraryPgn();
-            dialog.dismiss();
-            submit(R.string.library_invalid, store -> added(store.add(pgn)));
         });
         select.setOnClickListener(v -> {
             dialog.dismiss();
@@ -229,19 +252,6 @@ final class GameLibrary {
                         });
                     }).show());
         }
-        View backup = actions.findViewById(R.id.library_backup);
-        backup.setEnabled(!index.entries.isEmpty());
-        backup.setOnClickListener(v -> new AlertDialog.Builder(board)
-                .setTitle(R.string.library_backup).setMessage(R.string.library_backup_explain)
-                .setNegativeButton(R.string.cancel, null)
-                .setPositiveButton(R.string.library_backup, (d, i) -> {
-                    dialog.dismiss();
-                    pick(BACKUP);
-                }).show());
-        actions.findViewById(R.id.library_restore).setOnClickListener(v -> {
-            dialog.dismiss();
-            pick(RESTORE);
-        });
         list.setOnItemClickListener((parent, row, position, id) -> {
             LibraryStore.Entry entry = (LibraryStore.Entry) parent.getItemAtPosition(position);
             if (entry == null) return; // The action header has no game.
@@ -251,6 +261,44 @@ final class GameLibrary {
                 byte[] snapshot = new LibraryPgn(text).snapshot();
                 return () -> preview(index, entry, text, snapshot);
             });
+        });
+    }
+
+    private void files(AlertDialog library, boolean emptyLibrary, String usage) {
+        View view = board.getLayoutInflater().inflate(R.layout.library_files, null);
+        AlertDialog menu = new AlertDialog.Builder(board).setTitle(R.string.library_files)
+                .setView(view).setNegativeButton(R.string.cancel, null).show();
+        view.findViewById(R.id.library_import_file).setOnClickListener(v -> {
+            menu.dismiss();
+            library.dismiss();
+            pick(IMPORT);
+        });
+        View backup = view.findViewById(R.id.library_backup);
+        backup.setEnabled(!emptyLibrary);
+        backup.setOnClickListener(v -> {
+            menu.dismiss();
+            new AlertDialog.Builder(board).setTitle(R.string.library_backup)
+                    .setMessage(R.string.library_backup_explain)
+                    .setNegativeButton(R.string.cancel, null)
+                    .setPositiveButton(R.string.library_backup, (d, i) -> {
+                        library.dismiss();
+                        pick(BACKUP);
+                    }).show();
+        });
+        view.findViewById(R.id.library_restore).setOnClickListener(v -> {
+            menu.dismiss();
+            library.dismiss();
+            pick(RESTORE);
+        });
+        TextView storage = view.findViewById(R.id.library_storage);
+        TextView details = view.findViewById(R.id.library_usage);
+        details.setText(usage);
+        storage.setOnClickListener(v -> {
+            boolean expand = details.getVisibility() != View.VISIBLE;
+            details.setVisibility(expand ? View.VISIBLE : View.GONE);
+            storage.setText(expand ? R.string.library_hide_storage : R.string.library_storage);
+            if (expand) OneShotPreDrawListener.add(details, () -> details.requestRectangleOnScreen(
+                    new Rect(0, 0, details.getWidth(), details.getHeight())));
         });
     }
 
@@ -264,6 +312,7 @@ final class GameLibrary {
                 return false;
             if (event.getAction() != KeyEvent.ACTION_DOWN) return true;
             ArrayList<View> order = new ArrayList<>();
+            order.add(dialog.findViewById(R.id.library_files));
             order.add(search);
             order.add(stars);
             int firstAction = order.size();
@@ -271,6 +320,7 @@ final class GameLibrary {
             int firstAfterActions = order.size();
             if (!games.isEmpty()) order.add(list);
             order.add(dialog.getButton(AlertDialog.BUTTON_NEGATIVE));
+            order.add(dialog.getButton(AlertDialog.BUTTON_POSITIVE));
             int i = order.indexOf(dialog.getCurrentFocus());
             if (i < 0) i = event.isShiftPressed() ? 0 : -1;
             int step = event.isShiftPressed() ? -1 : 1;
