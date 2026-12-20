@@ -694,6 +694,7 @@ public class TalkBackBoardTest extends BoardTestFixture {
         float offset = Math.min(bounds.width(), bounds.height()) / 4f;
         trace("Explore " + label + " in " + window + " " + bounds);
         long down = SystemClock.uptimeMillis();
+        boolean explored = false;
         // Wait for Android to interpret the held finger as exploration before
         // moving it. A slow service must not see the move as a swipe or tap.
         try {
@@ -708,13 +709,29 @@ public class TalkBackBoardTest extends BoardTestFixture {
             SystemClock.sleep(100);
             touch(down, MotionEvent.ACTION_MOVE, x, y);
             awaitExploration(window, bounds, label);
+            explored = true;
         } catch (TimeoutException e) {
             throw new AssertionError("Touch exploration never started for " + label
                     + " at " + bounds + " in window " + window, e);
         } finally {
-            touch(down, MotionEvent.ACTION_UP, x, y);
+            // Always release a held finger, even if focus verification failed.
+            if (!explored) touch(down, MotionEvent.ACTION_UP, x, y);
         }
-        SystemClock.sleep(ViewConfiguration.getDoubleTapTimeout() + 50);
+        // Focus can be correct while TalkBack is still handling the held finger.
+        // Listen before lifting it so even an immediate end event is observed.
+        long release = SystemClock.uptimeMillis();
+        try {
+            AccessibilityEvent end = automation.executeAndWaitForEvent(
+                    () -> touch(down, MotionEvent.ACTION_UP, x, y),
+                    event -> event.getEventType() == AccessibilityEvent.TYPE_TOUCH_INTERACTION_END
+                            && event.getEventTime() >= release, 4000);
+            end.recycle();
+            trace("Exploration ended for " + label + " after " +
+                    (SystemClock.uptimeMillis() - release) + " ms");
+        } catch (TimeoutException e) {
+            throw new AssertionError("Exploration did not end for " + label + " in window " + window, e);
+        }
+        sleepUntil(release + ViewConfiguration.getDoubleTapTimeout() + 50);
         awaitExploration(window, bounds, label);
         trace("Verified focus on " + label + " in " + window + " after exploration");
     }
@@ -733,7 +750,7 @@ public class TalkBackBoardTest extends BoardTestFixture {
         touch(second, MotionEvent.ACTION_DOWN, x, y);
         sleepUntil(second + 50);
         touch(second, MotionEvent.ACTION_UP, x, y);
-        android.util.Log.i("BoardGesture", "Tap timing in ms " + (up - first) + " / " +
+        trace("Tap timing in ms " + (up - first) + " / " +
                 (second - up) + " / " + (SystemClock.uptimeMillis() - second));
     }
 
