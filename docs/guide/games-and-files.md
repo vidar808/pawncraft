@@ -34,6 +34,10 @@ Tap a group name or total to list its games in library order. Tap a result with 
 
 Choose a game to read its saved PGN, including comments and variations. Use **Back** to return to the same list, then again to return to the report. Reading a game leaves your current board and the library’s undo history in place.
 
+Choose **Replay** in the PGN window to open a separate board at the saved starting position. **Next** shows the move you’re about to play. At a fork, tap **Choose move** and select the main line or a variation. The board highlights the destination and shows the move’s annotations below it or alongside it. Scroll longer comments to read them in full.
+
+Use the left arrow to step back one move and try another line. **Start** returns to the initial position. The flip button affects only the replay board. **Done** or **Back** takes you back to the saved PGN.
+
 Names come from the White and Black PGN headers. Capitalization and surrounding spaces are ignored. Missing names and names longer than 256 characters appear as unknown opponents. Games with the same name on both sides remain in the overview and are excluded from that player’s results.
 
 Opening groups use the PGN’s ECO code and opening name, ignoring variations. If both are missing, Pawncraft checks the main line against its opening database for games from the standard starting position. Other unclassified games appear under **Unknown opening**. This lookup does not edit saved headers.

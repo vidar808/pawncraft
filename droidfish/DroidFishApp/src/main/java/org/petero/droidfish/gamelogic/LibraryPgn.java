@@ -75,6 +75,12 @@ public final class LibraryPgn {
 
     private final Map<String,String> tags = new HashMap<>();
 
+    /** Build a private, validated tree. Navigating it cannot move a saved or live game. */
+    public static LibraryReplay replay(String text) throws IOException {
+        LibraryPgn parsed = new LibraryPgn(text);
+        return new LibraryReplay(parsed.game.tree, parsed.result());
+    }
+
     public String result() { return field(tags, "Result"); }
 
     public String white() { return game.tree.white; }

@@ -21,6 +21,7 @@ import android.widget.Toast;
 import androidx.core.view.OneShotPreDrawListener;
 
 import org.petero.droidfish.gamelogic.LibraryPgn;
+import org.petero.droidfish.gamelogic.LibraryReplay;
 
 import java.io.File;
 import java.io.IOException;
@@ -315,9 +316,27 @@ final class GameLibrary {
                 .setNegativeButton(R.string.cancel, null).show();
         submit(R.string.stats_missing, loading, store -> {
             String pgn = store.read(entry.id);
-            return () -> new AlertDialog.Builder(board).setTitle(R.string.stats_review)
-                    .setMessage(pgn).setPositiveButton(android.R.string.ok, null).show();
+            try {
+                LibraryReplay replay = LibraryPgn.replay(pgn);
+                return () -> showReview(pgn, replay);
+            } catch (IOException invalid) {
+                // A readable PGN must remain available even if it can no longer be parsed.
+                return () -> showReview(pgn, null);
+            }
         });
+    }
+
+    private void showReview(String pgn, LibraryReplay replay) {
+        AlertDialog.Builder builder = new AlertDialog.Builder(board).setTitle(R.string.stats_review)
+                .setMessage(pgn).setPositiveButton(android.R.string.ok, null);
+        if (replay == null) {
+            builder.show();
+            return;
+        }
+        AlertDialog review = builder.setNeutralButton(R.string.replay_title, null).show();
+        // Keep the PGN and its scroll position underneath the replay.
+        review.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(
+                v -> new LibraryReplayDialog(board, replay).show());
     }
 
     private void preview(LibraryStore.Index index, LibraryStore.Entry entry, String text, byte[] snapshot) {

@@ -1117,6 +1117,13 @@ public class GameTree {
             return parent != null && parent.children.size() > 1;
         }
 
+        /** Read-only continuations of a verified position, excluding a bare result action. */
+        List<Node> continuations() {
+            Node first = getFirstChild();
+            if (first == null || first.isResultMarker()) return Collections.emptyList();
+            return Collections.unmodifiableList(children);
+        }
+
         public Node getFirstChild() {
             return children.isEmpty() ? null : children.get(0);
         }

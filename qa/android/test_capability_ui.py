@@ -63,6 +63,8 @@ GROUPS = {
         "drillIntoOverviewOpeningAndBlackWins",
         "reviewAnnotatedGameAndReturnThroughOpponentAndColor",
         "unavailableGameLeavesReportAndBoardIntact",
+        "replayBranchesCommentsAndReturnToFilteredReport",
+        "replayNoMovesAndBlackToMoveFromCustomStart",
         "cancelWhileQueuedKeepsLibraryOpen",
     ]},
     "checkpoints": {"GameHistoryTest": [

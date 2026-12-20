@@ -6,6 +6,8 @@ import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 import org.petero.droidfish.gamelogic.LibraryPgn;
+import org.petero.droidfish.gamelogic.Piece;
+import org.petero.droidfish.gamelogic.TextIO;
 
 import java.io.File;
 import java.util.concurrent.CountDownLatch;
@@ -236,6 +238,133 @@ public class LibraryStatsTest extends BoardTestFixture {
             assertEquals(token, db.index().undoToken);
             assertEquals(annotated, db.read(2));
         }
+    }
+
+    private void openReplay() {
+        tap(android.R.id.button3);
+        visible("Starting position");
+        onView(withId(R.id.replay_previous)).inRoot(isDialog()).check(matches(not(isEnabled())));
+        onView(withId(R.id.replay_start)).inRoot(isDialog()).check(matches(not(isEnabled())));
+    }
+
+    private void checkBoard(String square, int piece, boolean flipped) {
+        onView(withId(R.id.replay_surface)).inRoot(isDialog()).check((view, error) -> {
+            if (error != null) throw error;
+            ChessBoardPlay replay = (ChessBoardPlay) ((android.view.ViewGroup) view).getChildAt(0);
+            assertNotSame(board, replay);
+            assertTrue(replay.getWidth() > 0 && replay.getHeight() > 0);
+            assertEquals(piece, replay.pos.getPiece(TextIO.getSquare(square)));
+            assertEquals(flipped, replay.flipped);
+        });
+    }
+
+    @Test public void replayBranchesCommentsAndReturnToFilteredReport() throws Exception {
+        String original = activity.ctrl.libraryPgn();
+        String game = A.replace("e4 c5", "e4 $1 {Center} c5 (1... e5 {Open game} 2. Nf3)");
+        long token;
+        String label;
+        try (LibraryStore db = store()) {
+            db.add(game + "\n" + D);
+            db.organizeSelected(new long[]{1}, new LibraryGroups("Study", "Tactics"), false);
+            token = db.index().undoToken;
+            label = db.index().entries.get(1).toString();
+        }
+        show();
+        onView(withId(R.id.library_search)).inRoot(isDialog()).perform(replaceText("Club"));
+        tap(R.id.library_stats);
+        choose(R.id.stats_player, "Anna");
+        choose(R.id.stats_breakdown, "By opponent");
+        onView(withText("Léo")).inRoot(isDialog()).perform(click());
+        games("All results (1)", 1);
+        onView(withText(label)).inRoot(isDialog()).perform(click());
+        visible(game);
+        openReplay();
+        checkBoard("e2", Piece.WPAWN, false);
+        tap(R.id.replay_next);
+        visible("1. e4!");
+        visible("Center");
+        tap(R.id.replay_surface);
+        visible("1. e4!");
+        checkBoard("e4", Piece.WPAWN, false);
+        tap(R.id.replay_flip);
+        checkBoard("e4", Piece.WPAWN, true);
+        tap(R.id.replay_next);
+        visible("Main line · 1... c5");
+        pressBack();
+        visible("1. e4!");
+        choose(R.id.replay_next, "Variation 1 · 1... e5");
+        visible("Open game");
+        checkBoard("e5", Piece.BPAWN, true);
+        tap(R.id.replay_next);
+        visible("End of variation");
+        onView(withId(R.id.replay_next)).inRoot(isDialog()).check(matches(not(isEnabled())));
+        tap(R.id.replay_previous);
+        tap(R.id.replay_previous);
+        checkBoard("e5", Piece.EMPTY, true);
+        choose(R.id.replay_next, "Main line · 1... c5");
+        visible("Result · 1-0");
+        checkBoard("c5", Piece.BPAWN, true);
+        assertEquals(original, activity.ctrl.libraryPgn());
+        tap(R.id.replay_start);
+        visible("Starting position");
+        checkBoard("e2", Piece.WPAWN, true);
+        tap(R.id.replay_next);
+        pressBack();
+        visible(game);
+        openReplay();
+        checkBoard("e2", Piece.WPAWN, false);
+        tap(R.id.replay_done);
+        visible(game);
+        pressBack();
+        games("All results (1)", 1);
+        pressBack();
+        visible("Anna");
+        visible("By opponent");
+        pressBack();
+        onView(withId(R.id.library_search)).inRoot(isDialog()).check(matches(withText("Club")));
+        tap(android.R.id.button2);
+        assertFalse(board.flipped);
+        assertEquals(original, activity.ctrl.libraryPgn());
+        try (LibraryStore db = store()) {
+            assertEquals(token, db.index().undoToken);
+            assertEquals(game, db.read(1));
+        }
+    }
+
+    @Test public void replayNoMovesAndBlackToMoveFromCustomStart() throws Exception {
+        String empty = "[Event \"Study\"]\n*\n";
+        String fen = "[FEN \"7k/8/8/8/8/8/P7/K7 b - - 0 37\"]\n37... Kg7 *";
+        String first, second;
+        try (LibraryStore db = store()) {
+            db.add(empty);
+            db.add(fen);
+            first = db.index().entries.get(0).toString();
+            second = db.index().entries.get(1).toString();
+        }
+        show();
+        tap(R.id.library_stats);
+        tapOverall(R.id.stats_total);
+        games("All results (2)", 2, 1);
+        onView(withText(first)).inRoot(isDialog()).perform(click());
+        openReplay();
+        checkBoard("h8", Piece.BKING, false);
+        tap(R.id.replay_next);
+        visible("37... Kg7");
+        checkBoard("g7", Piece.BKING, false);
+        tap(R.id.replay_previous);
+        checkBoard("h8", Piece.BKING, false);
+        pressBack();
+        pressBack();
+        onView(withText(second)).inRoot(isDialog()).perform(click());
+        openReplay();
+        visible("Unfinished game");
+        onView(withId(R.id.replay_next)).inRoot(isDialog()).check(matches(not(isEnabled())));
+        tap(R.id.replay_done);
+        visible(empty);
+        pressBack();
+        pressBack();
+        pressBack();
+        tap(android.R.id.button2);
     }
 
     @Test public void unavailableGameLeavesReportAndBoardIntact() throws Exception {
