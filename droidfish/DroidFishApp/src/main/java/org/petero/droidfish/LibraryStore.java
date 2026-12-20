@@ -5,6 +5,7 @@ import android.content.Context;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 import android.database.sqlite.SQLiteOpenHelper;
+import android.util.LongSparseArray;
 
 import org.petero.droidfish.activities.util.PGNFile;
 import org.petero.droidfish.gamelogic.LibraryPgn;
@@ -13,8 +14,10 @@ import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -68,12 +71,13 @@ final class LibraryStore extends SQLiteOpenHelper {
         final List<Entry> entries = new ArrayList<>();
         final Set<String> collections = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
         final Set<String> tags = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
-        int bytes;
+        int bytes, undoCount;
+        long undoToken;
     }
 
     LibraryStore(Context context, File file) {
         // Android's default corruption handler deletes the database.
-        super(context, file.getAbsolutePath(), null, 2, db -> {
+        super(context, file.getAbsolutePath(), null, 3, db -> {
             throw new android.database.sqlite.SQLiteDatabaseCorruptException("Game library");
         });
     }
@@ -83,6 +87,19 @@ final class LibraryStore extends SQLiteOpenHelper {
                 + "favorite INTEGER NOT NULL DEFAULT 0, pgn BLOB NOT NULL, size INTEGER NOT NULL)");
         db.execSQL("CREATE INDEX game_size ON games(size)");
         addOrganizationColumns(db);
+        createUndo(db);
+    }
+
+    private static void createUndo(SQLiteDatabase db) {
+        // Retain one batch of original memberships only. Never copy the game blobs.
+        db.execSQL("CREATE TABLE library_undo (seq INTEGER PRIMARY KEY AUTOINCREMENT,"
+                + "game_id INTEGER NOT NULL UNIQUE, collections TEXT NOT NULL, tags TEXT NOT NULL)");
+        // A later edit, merge or deletion of a changed row invalidates the entire batch.
+        String invalidate = " EXISTS (SELECT 1 FROM library_undo WHERE game_id=OLD.id)"
+                + " BEGIN DELETE FROM library_undo; END";
+        db.execSQL("CREATE TRIGGER undo_deleted AFTER DELETE ON games WHEN" + invalidate);
+        db.execSQL("CREATE TRIGGER undo_edited AFTER UPDATE OF collections,tags ON games"
+                + " WHEN (OLD.collections<>NEW.collections OR OLD.tags<>NEW.tags) AND" + invalidate);
     }
 
     private static void addOrganizationColumns(SQLiteDatabase db) {
@@ -91,7 +108,13 @@ final class LibraryStore extends SQLiteOpenHelper {
     }
 
     @Override public void onUpgrade(SQLiteDatabase db, int before, int after) {
-        if (before != 1 || after != 2) throw new IllegalStateException("Unsupported library version");
+        if (after != 3 || (before != 1 && before != 2))
+            throw new IllegalStateException("Unsupported library version");
+        if (before == 1) upgradeHeaders(db);
+        createUndo(db);
+    }
+
+    private static void upgradeHeaders(SQLiteDatabase db) {
         addOrganizationColumns(db);
         // Index existing headers once on the library worker. Preserve every original BLOB and ID.
         try (Cursor rows = db.rawQuery("SELECT id,pgn FROM games ORDER BY id", null)) {
@@ -115,6 +138,11 @@ final class LibraryStore extends SQLiteOpenHelper {
 
     Index index() throws LibraryGroups.Invalid {
         Index result = new Index();
+        try (Cursor c = getReadableDatabase().rawQuery("SELECT count(*),max(seq) FROM library_undo", null)) {
+            c.moveToFirst();
+            result.undoCount = c.getInt(0);
+            result.undoToken = c.getLong(1);
+        }
         try (Cursor c = getReadableDatabase().rawQuery(
                 "SELECT id,label,favorite,size,collections,tags,result,opening FROM games ORDER BY id DESC", null)) {
             while (c.moveToNext()) {
@@ -153,6 +181,91 @@ final class LibraryStore extends SQLiteOpenHelper {
         memberships(values, groups);
         if (getWritableDatabase().update("games", values, "id=?", new String[]{Long.toString(id)}) != 1)
             throw new IOException("Game unavailable");
+    }
+
+    private static void checkSelection(long[] ids) throws IOException {
+        if (ids == null || ids.length == 0 || ids.length > MAX_GAMES)
+            throw new IOException("Invalid selection");
+        Set<Long> unique = new HashSet<>();
+        for (long id : ids)
+            if (id <= 0 || !unique.add(id)) throw new IOException("Invalid game ID");
+    }
+
+    int organizeSelected(long[] ids, LibraryGroups names, boolean remove) throws IOException {
+        checkSelection(ids);
+        if (names.isEmpty()) throw new LibraryGroups.Invalid();
+        SQLiteDatabase db = getWritableDatabase();
+        db.beginTransaction();
+        try {
+            List<ContentValues> originals = new ArrayList<>();
+            for (long id : ids) {
+                LibraryGroups before;
+                try (Cursor c = db.rawQuery("SELECT collections,tags FROM games WHERE id=?",
+                        new String[]{Long.toString(id)})) {
+                    if (!c.moveToFirst()) throw new IOException("Game unavailable");
+                    before = new LibraryGroups(c.getString(0), c.getString(1));
+                }
+                LibraryGroups after = remove ? before.without(names) : before.union(names);
+                if (before.collections.equals(after.collections) && before.tags.equals(after.tags)) continue;
+                ContentValues old = new ContentValues();
+                old.put("game_id", id);
+                memberships(old, before);
+                originals.add(old);
+                organize(id, after);
+            }
+            // Keep the prior undo on a no-op. Install the new one after all triggers have run.
+            if (!originals.isEmpty()) {
+                db.delete("library_undo", null, null);
+                for (ContentValues old : originals) db.insertOrThrow("library_undo", null, old);
+            }
+            db.setTransactionSuccessful();
+            return originals.size();
+        } finally {
+            db.endTransaction();
+        }
+    }
+
+    void undo(long token) throws IOException {
+        SQLiteDatabase db = getWritableDatabase();
+        db.beginTransaction();
+        try {
+            LongSparseArray<LibraryGroups> originals = new LongSparseArray<>();
+            long latest = 0;
+            try (Cursor c = db.rawQuery("SELECT seq,game_id,collections,tags FROM library_undo ORDER BY seq", null)) {
+                while (c.moveToNext()) {
+                    latest = c.getLong(0);
+                    originals.put(c.getLong(1), new LibraryGroups(c.getString(2), c.getString(3)));
+                }
+            }
+            // A stale confirmation must never undo a newer batch.
+            if (latest == 0 || latest != token) throw new IOException("Undo unavailable");
+            db.delete("library_undo", null, null);
+            for (int i = 0; i < originals.size(); i++)
+                organize(originals.keyAt(i), originals.valueAt(i));
+            db.setTransactionSuccessful();
+        } finally {
+            db.endTransaction();
+        }
+    }
+
+    long exportPgn(long[] ids, OutputStream out) throws IOException {
+        checkSelection(ids);
+        long written = 0;
+        for (long id : ids) {
+            String game = read(id);
+            // Stored games are trimmed and end in a single newline (see merge).
+            if (written != 0) {
+                out.write('\n');
+                written++;
+            }
+            // PGNFile recognizes the start of each game by its first tag.
+            if (ids.length > 1 && !game.startsWith("["))
+                game = "[Event \"?\"]\n\n" + game;
+            byte[] bytes = game.getBytes(UTF_8);
+            out.write(bytes);
+            written += bytes.length;
+        }
+        return written;
     }
 
     void delete(long id) throws IOException {

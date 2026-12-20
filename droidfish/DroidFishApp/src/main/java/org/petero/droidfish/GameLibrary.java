@@ -28,18 +28,23 @@ import java.util.concurrent.Executors;
 
 final class GameLibrary {
     static final int IMPORT = 17, EXPORT = 18, BACKUP = 19, RESTORE = 20;
-    private static final String EXPORT_ID = "libraryExport";
+    private static final String EXPORT_IDS = "libraryExportIds";
     static final Executor worker = Executors.newSingleThreadExecutor();
     private final DroidFish board;
     private final File file;
     private final LibraryOrganization organization;
-    private long exportId;
+    private long[] exportIds;
     private String search = "";
     private boolean favorites;
 
     GameLibrary(DroidFish board, Bundle state) {
         this(board, new File(board.getNoBackupFilesDir(), "game-library.db"));
-        if (state != null) exportId = state.getLong(EXPORT_ID);
+        if (state != null) {
+            exportIds = state.getLongArray(EXPORT_IDS);
+            // A picker started before upgrade stored only the single game ID.
+            long legacy = state.getLong("libraryExport");
+            if (exportIds == null && legacy > 0) exportIds = new long[]{legacy};
+        }
     }
 
     GameLibrary(DroidFish board, File file) {
@@ -49,7 +54,7 @@ final class GameLibrary {
     }
 
     void saveState(Bundle state) {
-        state.putLong(EXPORT_ID, exportId);
+        state.putLongArray(EXPORT_IDS, exportIds);
     }
 
     interface Work { Runnable run(LibraryStore store) throws IOException; }
@@ -60,7 +65,8 @@ final class GameLibrary {
             try (LibraryStore store = new LibraryStore(board.getApplicationContext(), file)) {
                 done = work.run(store);
             } catch (LibraryGroups.Invalid e) {
-                done = failure(R.string.library_names_conflict);
+                done = failure(error == R.string.library_restore_failed
+                        ? R.string.library_names_conflict : error);
             } catch (LibraryStore.Full e) {
                 done = failure(R.string.library_full);
             } catch (LibraryStore.TooLarge e) {
@@ -122,6 +128,7 @@ final class GameLibrary {
         ArrayAdapter<LibraryStore.Entry> items = new ArrayAdapter<>(board, android.R.layout.simple_list_item_1);
         list.setAdapter(items);
         TextView active = view.findViewById(R.id.library_active);
+        View select = view.findViewById(R.id.library_select);
         Runnable filter = () -> {
             favorites = stars.isChecked();
             search = query.getText().toString();
@@ -132,6 +139,7 @@ final class GameLibrary {
                 if (organization.matches(entry, key, favorites))
                     items.add(entry);
             items.notifyDataSetChanged();
+            select.setEnabled(!items.isEmpty());
             String summary = organization.summary();
             active.setVisibility(summary.isEmpty() ? View.GONE : View.VISIBLE);
             active.setText(board.getString(R.string.library_matches, items.getCount(), summary));
@@ -151,11 +159,48 @@ final class GameLibrary {
         filter.run();
         AlertDialog dialog = new AlertDialog.Builder(board).setTitle(R.string.game_library)
                 .setView(view).setNegativeButton(R.string.cancel, null)
-                .setNeutralButton(R.string.library_import, (d, i) -> pick(IMPORT, 0))
+                .setNeutralButton(R.string.library_import, (d, i) -> pick(IMPORT))
                 .setPositiveButton(R.string.library_save, (d, i) -> {
                     String pgn = board.ctrl.libraryPgn();
                     submit(R.string.library_invalid, store -> added(store.add(pgn)));
                 }).show();
+        select.setOnClickListener(v -> {
+            dialog.dismiss();
+            organization.select(index, items, new LibraryOrganization.Selection() {
+                @Override public void organize(long[] ids, LibraryGroups names, boolean remove) {
+                    submit(R.string.library_unavailable, store -> {
+                        int count;
+                        try {
+                            count = store.organizeSelected(ids, names, remove);
+                        } catch (LibraryGroups.Invalid limit) {
+                            return failure(R.string.library_batch_limit);
+                        }
+                        return () -> {
+                            DroidFishApp.toast(count == 0 ? board.getString(R.string.library_no_changes)
+                                    : board.getString(R.string.library_changed, count), Toast.LENGTH_SHORT);
+                            show();
+                        };
+                    });
+                }
+
+                @Override public void export(long[] ids) { pick(EXPORT, ids); }
+            }, this::show);
+        });
+        if (index.undoCount > 0) {
+            TextView undo = view.findViewById(R.id.library_undo);
+            undo.setVisibility(View.VISIBLE);
+            undo.setText(board.getString(R.string.library_undo, index.undoCount));
+            undo.setOnClickListener(v -> new AlertDialog.Builder(board).setTitle(undo.getText())
+                    .setMessage(board.getString(R.string.library_undo_confirm, index.undoCount))
+                    .setNegativeButton(R.string.cancel, null)
+                    .setPositiveButton(R.string.library_undo_action, (d, i) -> {
+                        dialog.dismiss();
+                        submit(R.string.library_undo_failed, store -> {
+                            store.undo(index.undoToken);
+                            return this::show;
+                        });
+                    }).show());
+        }
         View backup = view.findViewById(R.id.library_backup);
         backup.setEnabled(!index.entries.isEmpty());
         backup.setOnClickListener(v -> new AlertDialog.Builder(board)
@@ -163,11 +208,11 @@ final class GameLibrary {
                 .setNegativeButton(R.string.cancel, null)
                 .setPositiveButton(R.string.library_backup, (d, i) -> {
                     dialog.dismiss();
-                    pick(BACKUP, 0);
+                    pick(BACKUP);
                 }).show());
         view.findViewById(R.id.library_restore).setOnClickListener(v -> {
             dialog.dismiss();
-            pick(RESTORE, 0);
+            pick(RESTORE);
         });
         list.setOnItemClickListener((parent, row, position, id) -> {
             LibraryStore.Entry entry = items.getItem(position);
@@ -196,7 +241,7 @@ final class GameLibrary {
                 .setNegativeButton(R.string.cancel, (d, i) -> show())
                 .setOnCancelListener(d -> show()).show();
         view.findViewById(R.id.library_organize).setOnClickListener(v ->
-                organization.edit(index, entry.groups, groups -> {
+                organization.edit(index, entry.groups, 0, (groups, remove) -> {
                     dialog.dismiss();
                     submit(R.string.library_unavailable, store -> {
                         store.organize(entry.id, groups);
@@ -216,28 +261,29 @@ final class GameLibrary {
                         }).show());
     }
 
-    private void pick(int request, long id) {
-        exportId = id;
+    private void pick(int request, long... ids) {
+        exportIds = ids;
         boolean create = request == EXPORT || request == BACKUP;
         Intent intent = new Intent(create ? Intent.ACTION_CREATE_DOCUMENT : Intent.ACTION_OPEN_DOCUMENT)
                 .addCategory(Intent.CATEGORY_OPENABLE);
         if (request == BACKUP)
             intent.setType("application/octet-stream").putExtra(Intent.EXTRA_TITLE, "Pawncraft.pcgames");
         else if (request == EXPORT)
-            intent.setType("application/x-chess-pgn").putExtra(Intent.EXTRA_TITLE, "game-" + id + ".pgn");
+            intent.setType("application/x-chess-pgn").putExtra(Intent.EXTRA_TITLE,
+                    ids.length == 1 ? "game-" + ids[0] + ".pgn" : "selected-games.pgn");
         else
             intent.setType("*/*");
         try {
             board.startActivityForResult(intent, request);
         } catch (ActivityNotFoundException | SecurityException e) {
-            exportId = 0;
+            exportIds = null;
             DroidFishApp.toast(R.string.no_file_picker, Toast.LENGTH_LONG);
         }
     }
 
     void result(int request, int result, Intent data) {
-        long id = exportId;
-        exportId = 0;
+        long[] ids = exportIds;
+        exportIds = null;
         if (result != Activity.RESULT_OK) {
             show();
             return;
@@ -269,8 +315,10 @@ final class GameLibrary {
                     return added(store.importFile(input));
                 }
             }
-            StorageImport.writeText(board, uri, store.read(id));
-            return () -> DroidFishApp.toast(R.string.game_exported, Toast.LENGTH_SHORT);
+            if (ids == null || ids.length == 0) throw new IOException("Missing selection");
+            StorageImport.writeDocument(board, uri, out -> store.exportPgn(ids, out));
+            return () -> DroidFishApp.toast(ids.length == 1 ? board.getString(R.string.game_exported)
+                    : board.getString(R.string.library_export_count, ids.length), Toast.LENGTH_SHORT);
         });
     }
 

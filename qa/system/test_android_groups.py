@@ -113,7 +113,7 @@ def test_overlapping_groups_rejected_before_install():
 
 
 @pytest.mark.parametrize(("suite", "module", "methods"), [
-    ("android-ui", ui, 75),
+    ("android-ui", ui, 83),
     ("android-connections", connections, 39),
     ("android-gameplay-configuration", configuration, 21),
     ("android-talkback", talkback, 7),

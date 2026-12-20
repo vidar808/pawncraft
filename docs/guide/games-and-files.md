@@ -22,6 +22,14 @@ Use up to eight collections and eight tags per game, each up to 40 characters on
 
 Choose **Filters** to select a collection, a tag or a result (`*` means unfinished or unknown). Tap **Apply** to show games matching all your choices, search text and **Favorites**. You can also search for collection and tag names or for ECO, opening and variation information supplied in PGN headers. **Filters > Reset** clears all these restrictions.
 
+### Work with several games
+
+1. Narrow the list using search, Favorites or Filters, then tap **Select**. Tap individual games or **Select all matches**. The count shows how many of the matching games you selected. Tap a checked game to leave it out.
+2. Choose **Organize**, then **Add** or **Remove**. Enter the collection names or tags to change and tap **Save**. Other names stay in place. Removing a name leaves the game in the library. If any game would exceed a name limit, the entire edit is canceled.
+3. To reverse the latest batch edit, choose **Undo last batch edit** in the library and confirm. This works after restarting and includes changed games now hidden by filters. A new batch replaces the undo step only if it changes something. Deleting a changed game or changing its collections or tags also clears the step. Undo stays on this device and is excluded from backups.
+
+To share selected games instead, choose **Export PGN** and create a new file. Games appear in list order with their annotations and variations. In a multi-game file, a game without headers gets an unknown Event header to mark its start. PGN omits library favorites, collections and tags. For a selection larger than the 2 MiB import limit, export smaller groups or use **Back up all** to move the whole library.
+
 ### Move or back up a library
 
 1. Once you have saved a game in **Menu > Game library**, choose **Back up all**. Save the new `.pcgames` file outside the app. It contains every saved game, including collections, tags, annotations and favorites, even when a filter hides some games. The file is unencrypted. Choose a private location.

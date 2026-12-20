@@ -3,7 +3,11 @@ package org.petero.droidfish;
 import android.app.AlertDialog;
 import android.view.View;
 import android.widget.ArrayAdapter;
+import android.widget.CheckBox;
+import android.widget.ListView;
 import android.widget.MultiAutoCompleteTextView;
+import android.widget.RadioButton;
+import android.widget.TextView;
 import android.widget.Spinner;
 
 import java.util.Arrays;
@@ -70,7 +74,59 @@ final class LibraryOrganization {
                 }).show();
     }
 
-    interface Save { void accept(LibraryGroups groups); }
+    interface Selection {
+        void organize(long[] ids, LibraryGroups names, boolean remove);
+        void export(long[] ids);
+    }
+
+    // Freeze the filtered list while selecting so a position never maps to a hidden game.
+    void select(LibraryStore.Index index, ArrayAdapter<LibraryStore.Entry> matches,
+                Selection action, Runnable cancel) {
+        View view = board.getLayoutInflater().inflate(R.layout.library_selection, null);
+        CheckBox all = view.findViewById(R.id.library_all);
+        ListView list = view.findViewById(R.id.library_selection);
+        ArrayAdapter<LibraryStore.Entry> rows = new ArrayAdapter<>(board, R.layout.library_choice);
+        for (int i = 0; i < matches.getCount(); i++) rows.add(matches.getItem(i));
+        list.setAdapter(rows);
+        AlertDialog dialog = new AlertDialog.Builder(board).setTitle(R.string.library_select).setView(view)
+                .setNegativeButton(R.string.cancel, (d, i) -> cancel.run())
+                .setOnCancelListener(d -> cancel.run())
+                .setPositiveButton(R.string.library_organize_selected, null)
+                .setNeutralButton(R.string.library_export, (d, i) -> action.export(selectedIds(list)))
+                .show();
+        View edit = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+        View export = dialog.getButton(AlertDialog.BUTTON_NEUTRAL);
+        Runnable update = () -> {
+            int count = list.getCheckedItemCount();
+            dialog.setTitle(board.getString(R.string.library_selected, count, rows.getCount()));
+            all.setChecked(count == rows.getCount());
+            edit.setEnabled(count > 0);
+            export.setEnabled(count > 0);
+        };
+        all.setOnClickListener(v -> {
+            for (int i = 0; i < rows.getCount(); i++) list.setItemChecked(i, all.isChecked());
+            update.run();
+        });
+        list.setOnItemClickListener((parent, row, position, id) -> update.run());
+        edit.setOnClickListener(v -> {
+            long[] ids = selectedIds(list);
+            edit(index, LibraryGroups.EMPTY, ids.length, (groups, remove) -> {
+                dialog.dismiss();
+                action.organize(ids, groups, remove);
+            });
+        });
+        update.run();
+    }
+
+    private static long[] selectedIds(ListView list) {
+        long[] ids = new long[list.getCheckedItemCount()];
+        int next = 0;
+        for (int i = 0; i < list.getCount(); i++)
+            if (list.isItemChecked(i)) ids[next++] = ((LibraryStore.Entry) list.getItemAtPosition(i)).id;
+        return ids;
+    }
+
+    interface Save { void accept(LibraryGroups groups, boolean remove); }
 
     private MultiAutoCompleteTextView field(View form, int id, Set<String> options, String current) {
         MultiAutoCompleteTextView field = form.findViewById(id);
@@ -83,21 +139,35 @@ final class LibraryOrganization {
         return field;
     }
 
-    void edit(LibraryStore.Index index, LibraryGroups current, Save save) {
+    void edit(LibraryStore.Index index, LibraryGroups current, int selected, Save save) {
         View view = board.getLayoutInflater().inflate(R.layout.library_organize, null);
         MultiAutoCompleteTextView collections = field(view, R.id.library_collections,
                 index.collections, current.collectionsText());
         MultiAutoCompleteTextView tags = field(view, R.id.library_tags, index.tags, current.tagsText());
-        AlertDialog dialog = new AlertDialog.Builder(board).setTitle(R.string.library_organize).setView(view)
+        String title = board.getString(R.string.library_organize);
+        if (selected > 0) {
+            title = board.getString(R.string.library_batch_title, selected);
+            view.findViewById(R.id.library_action).setVisibility(View.VISIBLE);
+            ((TextView) view.findViewById(R.id.library_help)).setText(R.string.library_batch_hint);
+        }
+        TextView error = view.findViewById(R.id.library_names_error);
+        RadioButton remove = view.findViewById(R.id.library_remove_names);
+        AlertDialog dialog = new AlertDialog.Builder(board).setTitle(title).setView(view)
                 .setNegativeButton(R.string.cancel, null)
                 .setPositiveButton(R.string.library_save_names, null).show();
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             try {
                 LibraryGroups groups = new LibraryGroups(collections.getText().toString(), tags.getText().toString());
+                if (selected > 0 && groups.isEmpty()) {
+                    error.setText(R.string.library_batch_empty);
+                    error.setVisibility(View.VISIBLE);
+                    return;
+                }
                 dialog.dismiss();
-                save.accept(groups);
+                save.accept(groups, remove.isChecked());
             } catch (LibraryGroups.Invalid e) {
-                view.findViewById(R.id.library_names_error).setVisibility(View.VISIBLE);
+                error.setText(R.string.library_names_invalid);
+                error.setVisibility(View.VISIBLE);
             }
         });
     }

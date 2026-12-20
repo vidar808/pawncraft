@@ -47,6 +47,17 @@ final class LibraryGroups {
     String collectionsText() { return TextUtils.join(", ", collections); }
     String tagsText() { return TextUtils.join(", ", tags); }
 
+    LibraryGroups without(LibraryGroups other) throws Invalid {
+        return new LibraryGroups(remaining(collections, other.collections), remaining(tags, other.tags));
+    }
+
+    private static String remaining(Set<String> current, Set<String> removed) {
+        TreeSet<String> kept = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+        for (String name : current)
+            if (!removed.contains(name)) kept.add(name);
+        return TextUtils.join(", ", kept);
+    }
+
     LibraryGroups union(LibraryGroups other) throws Invalid {
         return new LibraryGroups(collectionsText() + "," + other.collectionsText(),
                 tagsText() + "," + other.tagsText());

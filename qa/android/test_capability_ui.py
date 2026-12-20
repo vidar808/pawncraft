@@ -34,13 +34,25 @@ GROUPS = {
             "pickerCancellationAndWrongFileKeepLibrary", "emptyLibraryAndPartialExportFailWithoutChangingSource",
         ],
     },
-    "organization": {"LibraryOrganizationTest": [
-        "upgradeKeepsOriginalGameIdBytesAndFavorite",
-        "normalizeNamesEnforceLimitsAndKeepSharedMemberships",
-        "restoreBothFormatsAndMergeDuplicateMemberships",
-        "conflictsAndDamageRollBackNewGamesAndMemberships",
-        "organizeCancelFilterAndResetOnBoard",
-    ]},
+    "organization": {
+        "LibraryOrganizationTest": [
+            "upgradeKeepsOriginalGameIdBytesAndFavorite",
+            "normalizeNamesEnforceLimitsAndKeepSharedMemberships",
+            "restoreBothFormatsAndMergeDuplicateMemberships",
+            "conflictsAndDamageRollBackNewGamesAndMemberships",
+            "organizeCancelFilterAndResetOnBoard",
+        ],
+        "LibraryBulkTest": [
+            "addRemoveAndUndoPersistWithoutChangingGames",
+            "failedEditsRollBackAndStaleUndoCannotOverwriteChanges",
+            "fullLibraryUndoIsLocalAndAConflictingMergeInvalidatesIt",
+            "upgradeFromOrganizedLibraryPreservesMemberships",
+            "exportSelectedInOrderWithHeadersAndRejectMissingIds",
+            "filteredSelectionCancelEditAndUndoOnBoard",
+            "selectedDocumentExportsOnlyMatchesAndProtectsExistingFile",
+            "canceledPickerAndSelectionLeaveGamesUnchanged",
+        ],
+    },
     "checkpoints": {"GameHistoryTest": [
         "newGameRestoreCancelAndReturnToOutgoingBoard", "annotationAndDeletedBranchCanBeRecovered",
         "failedImportAndStaleRestoreDoNotReplaceTheBoard", "damagedCopyAndClearHistoryLeaveBoardAlone",
