@@ -1,12 +1,17 @@
 package org.petero.droidfish;
 
-import android.app.Instrumentation;
 import android.content.Context;
 import android.content.ContextWrapper;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.view.View;
+
+import androidx.test.runner.lifecycle.ActivityLifecycleCallback;
+import androidx.test.runner.lifecycle.ActivityLifecycleMonitor;
+import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry;
+import androidx.test.runner.lifecycle.Stage;
 
 import org.junit.After;
 import org.junit.Before;
@@ -295,15 +300,41 @@ public class GameRecoveryTest extends BoardTestFixture {
         instrumentation.waitForIdleSync();
     }
 
-    private DroidFish nextBoard(Runnable launch) {
-        Instrumentation.ActivityMonitor monitor = instrumentation.addMonitor(
-                DroidFish.class.getName(), null, false);
-        main(launch);
-        DroidFish next = (DroidFish)instrumentation.waitForMonitorWithTimeout(monitor, 10000);
-        assertNotNull(next);
-        assertNotSame(activity, next);
-        TestWindows.awaitFocus(instrumentation, next);
-        return next;
+    private DroidFish nextBoard(Runnable launch) throws InterruptedException {
+        // On API 21 an ActivityMonitor can report the outgoing activity during
+        // recreate(). Observe a different board reaching RESUMED after launch.
+        DroidFish outgoing = activity;
+        DroidFish[] next = new DroidFish[1];
+        CountDownLatch resumed = new CountDownLatch(1);
+        ActivityLifecycleMonitor monitor = ActivityLifecycleMonitorRegistry.getInstance();
+        ActivityLifecycleCallback observer = (board, stage) -> {
+            if (stage == Stage.RESUMED && board instanceof DroidFish &&
+                    board != outgoing && next[0] == null) {
+                next[0] = (DroidFish)board;
+                resumed.countDown();
+            }
+        };
+        monitor.addLifecycleCallback(observer);
+        try {
+            main(launch);
+            assertTrue("No new board resumed", resumed.await(10, TimeUnit.SECONDS));
+        } finally {
+            monitor.removeLifecycleCallback(observer);
+        }
+        TestWindows.awaitFocus(instrumentation, next[0]);
+        return next[0];
+    }
+
+    // The writer barrier does not wait for the Snackbar to detach.
+    private void awaitRetryDismissed() {
+        long deadline = SystemClock.uptimeMillis() + 5000;
+        View[] action = new View[1];
+        do {
+            main(() -> action[0] = activity.findViewById(com.google.android.material.R.id.snackbar_action));
+            if (action[0] == null) return;
+            SystemClock.sleep(50);
+        } while (SystemClock.uptimeMillis() < deadline);
+        fail("Retry still attached after dismissal");
     }
 
     private void retryCurrentGame() throws Exception {
@@ -311,8 +342,8 @@ public class GameRecoveryTest extends BoardTestFixture {
         String position = activity.ctrl.getFEN();
         onView(withText(R.string.retry_game_save)).perform(click());
         drainWrites();
+        awaitRetryDismissed();
         main(() -> {
-            assertNull(activity.findViewById(com.google.android.material.R.id.snackbar_action));
             reset(false);
             assertFalse(store().restore(null, activity.ctrl));
             assertEquals(position, activity.ctrl.getFEN());
@@ -383,7 +414,10 @@ public class GameRecoveryTest extends BoardTestFixture {
         useStore(blockedStore());
         main(() -> move("e2e4"));
         String position = activity.ctrl.getFEN();
-        activity = nextBoard(activity::recreate);
+        DroidFish original = activity;
+        activity = nextBoard(original::recreate);
+        assertTrue("Old board survived recreation", original.isDestroyed());
+        main(() -> board = activity.findViewById(R.id.chessboard));
         drainWrites();
         assertEquals(position, activity.ctrl.getFEN());
         TestWindows.retry(() -> onView(withText(R.string.game_recovery_failed)).check(matches(isDisplayed())));
@@ -411,6 +445,6 @@ public class GameRecoveryTest extends BoardTestFixture {
         });
         drainWrites();
         assertEquals(sequence, preferences.getLong("gameStateSequence", 0));
-        main(() -> assertNull(activity.findViewById(com.google.android.material.R.id.snackbar_action)));
+        awaitRetryDismissed();
     }
 }
