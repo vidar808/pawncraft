@@ -29,6 +29,32 @@ def result(raw):
     return SimpleNamespace(returncode=0, stdout=raw, stderr="")
 
 
+@pytest.mark.parametrize(("api", "grant", "manage"), [
+    (21, False, False), (26, True, False), (29, True, False), (30, True, True),
+])
+def test_install_uses_supported_storage_permissions(tmp_path, monkeypatch, api, grant, manage):
+    output = tmp_path / "droidfish/DroidFishApp/build/outputs/apk"
+    for name in ("debug/DroidFishApp-debug.apk", "androidTest/debug/DroidFishApp-debug-androidTest.apk"):
+        apk = output / name
+        apk.parent.mkdir(parents=True)
+        apk.touch()
+    calls = []
+
+    def adb(*args, **kwargs):
+        calls.append(args)
+        if args == ("shell", "getprop", "ro.build.version.sdk"):
+            return result(str(api))
+        return result("Success")
+
+    monkeypatch.setattr(support, "ROOT", tmp_path)
+    monkeypatch.setattr(support, "adb", adb)
+    support.install()
+    installs = [args for args in calls if args[0] == "install"]
+    assert len(installs) == 2 and all(("-g" in args) == grant for args in installs)
+    storage = ("shell", "appops", "set", support.PACKAGE, "MANAGE_EXTERNAL_STORAGE", "allow")
+    assert (storage in calls) == manage
+
+
 @pytest.fixture
 def device(tmp_path, monkeypatch):
     apk = tmp_path / "app.apk"

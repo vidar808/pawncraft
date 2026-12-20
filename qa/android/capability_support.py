@@ -33,8 +33,10 @@ def install():
         p = adb("install", "-r", "-t", *(["-g"] if api >= 23 else []), str(path), timeout=90)
         assert p.returncode == 0 and "Success" in p.stdout, p.stdout + p.stderr
     # These tests create no real user state; only the selected disposable emulator.
-    p = adb("shell", "appops", "set", PACKAGE, "MANAGE_EXTERNAL_STORAGE", "allow")
-    assert p.returncode == 0, p.stderr
+    # Android 6–10 use the runtime grants above. All-files access starts at API 30.
+    if api >= 30:
+        p = adb("shell", "appops", "set", PACKAGE, "MANAGE_EXTERNAL_STORAGE", "allow")
+        assert p.returncode == 0, p.stderr
     adb("shell", "input", "keyevent", "KEYCODE_WAKEUP")
     adb("shell", "wm", "dismiss-keyguard")
     return paths
