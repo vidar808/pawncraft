@@ -22,6 +22,16 @@ Use up to eight collections and eight tags per game, each up to 40 characters on
 
 Choose **Filters** to select a collection, a tag or a result (`*` means unfinished or unknown). Tap **Apply** to show games matching all your choices, search text and **Favorites**. You can also search for collection and tag names or for ECO, opening and variation information supplied in PGN headers. **Filters > Reset** clears all these restrictions.
 
+### Review results
+
+Choose **Game library > Stats** to see the results of all matching games. Narrow the list first with search, Favorites or Filters to review a collection, tag or opponent. Each saved game counts once. The overview shows White wins, draws and Black wins. Percentages use finished games only, so a win, a draw and an unfinished game give White a 50% win rate. A dash means there are no finished games.
+
+Tap **All matching games** and choose a player to see wins, draws and losses from that player’s side. Switch between **By opening**, **By opponent** and **By color**. Groups with more games appear first. Closing Stats returns to the same library view.
+
+Names come from the White and Black PGN headers. Capitalization and surrounding spaces are ignored. Missing names and names longer than 256 characters appear as unknown opponents. Games with the same name on both sides remain in the overview and are excluded from that player’s results.
+
+Opening groups use the PGN’s ECO code and opening name, ignoring variations. If both are missing, Pawncraft checks the main line against its opening database for games from the standard starting position. Other unclassified games appear under **Unknown opening**. This lookup does not edit saved headers.
+
 ### Work with several games
 
 1. Narrow the list using search, Favorites or Filters, then tap **Select**. Tap individual games or **Select all matches**. The count shows how many of the matching games you selected. Tap a checked game to leave it out.

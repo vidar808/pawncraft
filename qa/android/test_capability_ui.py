@@ -53,6 +53,13 @@ GROUPS = {
             "canceledPickerAndSelectionLeaveGamesUnchanged",
         ],
     },
+    "statistics": {"LibraryStatsTest": [
+        "declaredOpeningOverridesBookAndFallbackUsesMainLineOnly",
+        "switchPlayerAndBreakdownWithinSearchPreservingBoardAndUndo",
+        "respectFavoritesCollectionTagAndResultTogether",
+        "unfinishedOnlyAndNoMatchesDoNotClaimZeroPercent",
+        "cancelWhileQueuedKeepsLibraryOpen",
+    ]},
     "checkpoints": {"GameHistoryTest": [
         "newGameRestoreCancelAndReturnToOutgoingBoard", "annotationAndDeletedBranchCanBeRecovered",
         "failedImportAndStaleRestoreDoNotReplaceTheBoard", "damagedCopyAndClearHistoryLeaveBoardAlone",

@@ -1,6 +1,7 @@
 package org.petero.droidfish.gamelogic;
 
 import org.petero.droidfish.PGNOptions;
+import org.petero.droidfish.book.EcoDb;
 
 import java.io.ByteArrayOutputStream;
 import java.io.DataOutputStream;
@@ -75,6 +76,22 @@ public final class LibraryPgn {
     private final Map<String,String> tags = new HashMap<>();
 
     public String result() { return field(tags, "Result"); }
+
+    public String white() { return game.tree.white; }
+    public String black() { return game.tree.black; }
+
+    /** Group variations together. Prefer the saved classification to a fresh lookup. */
+    public String openingGroup() {
+        String eco = field(tags, "ECO"), name = field(tags, "Opening");
+        if ("?".equals(eco) || "-".equals(eco)) eco = "";
+        if ("?".equals(name) || "-".equals(name)) name = "";
+        if (eco.isEmpty() && name.isEmpty() && TextIO.startPosFEN.equals(TextIO.toFEN(game.tree.startPos))) {
+            EcoDb.Result match = game.tree.getGameECO();
+            eco = match.eco;
+            name = match.opn;
+        }
+        return (eco + " " + name).trim();
+    }
 
     public String opening() {
         return (field(tags, "ECO") + " " + field(tags, "Opening") + " " + field(tags, "Variation")).trim();

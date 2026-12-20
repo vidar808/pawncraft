@@ -25,6 +25,7 @@ import java.io.InputStream;
 import java.util.Locale;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 final class GameLibrary {
     static final int IMPORT = 17, EXPORT = 18, BACKUP = 19, RESTORE = 20;
@@ -129,6 +130,8 @@ final class GameLibrary {
         list.setAdapter(items);
         TextView active = view.findViewById(R.id.library_active);
         View select = view.findViewById(R.id.library_select);
+        View stats = view.findViewById(R.id.library_stats);
+        stats.setOnClickListener(v -> statistics(items));
         Runnable filter = () -> {
             favorites = stars.isChecked();
             search = query.getText().toString();
@@ -140,6 +143,7 @@ final class GameLibrary {
                     items.add(entry);
             items.notifyDataSetChanged();
             select.setEnabled(!items.isEmpty());
+            stats.setEnabled(!items.isEmpty());
             String summary = organization.summary();
             active.setVisibility(summary.isEmpty() ? View.GONE : View.VISIBLE);
             active.setText(board.getString(R.string.library_matches, items.getCount(), summary));
@@ -222,6 +226,32 @@ final class GameLibrary {
                 byte[] snapshot = new LibraryPgn(text).snapshot();
                 return () -> preview(index, entry, text, snapshot);
             });
+        });
+    }
+
+    private void statistics(ArrayAdapter<LibraryStore.Entry> items) {
+        // Snapshot only the visible IDs. The underlying library dialog retains its filters.
+        long[] ids = new long[items.getCount()];
+        for (int i = 0; i < ids.length; i++) ids[i] = items.getItem(i).id;
+        AtomicBoolean canceled = new AtomicBoolean();
+        AlertDialog loading = new AlertDialog.Builder(board).setTitle(R.string.stats_title)
+                .setMessage(R.string.stats_loading)
+                .setNegativeButton(R.string.cancel, (d, i) -> canceled.set(true))
+                .setOnCancelListener(d -> canceled.set(true)).show();
+        submit(R.string.stats_error, store -> {
+            LibraryStats report = new LibraryStats();
+            try {
+                for (long id : ids) {
+                    if (canceled.get()) return () -> {};
+                    LibraryPgn game = new LibraryPgn(store.read(id));
+                    report.add(game.white(), game.black(), game.openingGroup(), game.result());
+                }
+            } finally {
+                board.runOnUiThread(loading::dismiss);
+            }
+            return () -> {
+                if (!canceled.get()) new LibraryStatsDialog(board, report).show();
+            };
         });
     }
 
