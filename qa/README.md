@@ -1,5 +1,7 @@
 # DroidFish project QA
 
+For Android interface work, use the [mobile UI review](mobile-ux.md) alongside the device tests.
+
 Open work is tracked in [GitHub Issues](https://github.com/vidar808/pawncraft/issues). See [current status](../docs/development/current-status.md) and [the commit/review workflow](../CONTRIBUTING.md).
 
 The entry point is `qa/run.py`. It coordinates the Android app, gameplay model, engines, opening data, Python server, relay and deployment checks in this repository. The machine's other chess projects are outside scope. The older socket and engine suites described below remain available.

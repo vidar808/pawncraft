@@ -64,3 +64,16 @@ def test_every_guide_page_is_listed_on_the_documentation_home_page():
                    for folder in ("guide", "reference", "development")
                    for p in (ROOT / "docs" / folder).glob("*.md"))
     assert pages and [p for p in pages if f"({p})" not in home and f"({p}#" not in home] == []
+
+
+def test_mobile_ui_review_is_discoverable():
+    review = ROOT / "qa/mobile-ux.md"
+    for name in ("AGENTS.md", "CLAUDE.md", "CONTRIBUTING.md", "qa/README.md", "qa/manual-checks.md"):
+        path = ROOT / name
+        text = FENCE.sub("", path.read_text(encoding="utf-8"))
+        assert any((path.parent / link.split("#")[0]).resolve() == review
+                   for link, _ in LINK.findall(text) if link), name
+
+    # A PR description is rendered outside the repository file tree.
+    template = ROOT / ".github/pull_request_template.md"
+    assert "qa/mobile-ux.md" in template.read_text(encoding="utf-8")

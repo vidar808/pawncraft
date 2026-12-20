@@ -1,0 +1,45 @@
+[Event "Club"]
+[White "Ada"]
+[Black "Ben"]
+[ECO "B20"]
+[Opening "Sicilian Defense"]
+[Result "1-0"]
+
+1. e4 $1 {White takes space in the center and opens lines for the bishop and queen.} c5 {Black challenges d4 from the flank.} (1... e5 {Black matches White in the center.}) 2. Nf3 1-0
+
+[Event "Club"]
+[White "Ben"]
+[Black "Ada"]
+[Result "0-1"]
+
+1. e4 e5 2. Nf3 Nc6 3. Bb5 0-1
+
+[Event "Club"]
+[White "Ada"]
+[Black "Céline"]
+[ECO "B20"]
+[Opening "Sicilian Defense"]
+[Result "1/2-1/2"]
+
+1. e4 c5 2. d4 1/2-1/2
+
+[Event "Club"]
+[White "Céline"]
+[Black "Ada"]
+[Result "1-0"]
+
+1. d4 d5 1-0
+
+[Event "Club"]
+[White "Ada"]
+[Black "Ben"]
+[Result "*"]
+
+e4 (Nf3 e5 (Nf6 e4 (Ng1 e5 (Ng8 e4 (Nf3 e5 (Nf6 e4 (Ng1 e5 (Ng8 e4 (Nf3 e5 (Nf6 e4 (Ng1 e5 (Ng8 e4 (Nf3 e5 (Nf6 e4 (Ng1 e5 (Ng8 e4 (Nf3 e5 (Nf6 e4 (Ng1 e5 (Ng8 e4 (Nf3 e5 (Nf6 e4 (Ng1 e5 (Ng8 e4 (Nf3 e5 (Nf6 e4 (Ng1 e5 (Ng8 e4 (Nf3 e5 (Nf6 e4 (Ng1 e5 (Ng8 {Deepest branch. The knight returns to the starting square. The knight returns to the starting square. The knight returns to the starting square. The knight returns to the starting square. The knight returns to the starting square. The knight returns to the starting square. The knight returns to the starting square. The knight returns to the starting square. The knight returns to the starting square. The knight returns to the starting square. The knight returns to the starting square. The knight returns to the starting square. End of this comment.})))))))))))))))))))))))))))))))) *
+
+[Event "Open"]
+[White "Ben"]
+[Black "Céline"]
+[Result "0-1"]
+
+1. e4 e6 0-1
