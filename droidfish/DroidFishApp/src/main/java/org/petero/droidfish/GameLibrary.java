@@ -9,6 +9,7 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.text.Editable;
 import android.text.TextWatcher;
+import android.view.KeyEvent;
 import android.view.View;
 import android.widget.ArrayAdapter;
 import android.widget.CheckBox;
@@ -17,11 +18,14 @@ import android.widget.ListView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import androidx.core.view.OneShotPreDrawListener;
+
 import org.petero.droidfish.gamelogic.LibraryPgn;
 
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.ArrayList;
 import java.util.Locale;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
@@ -119,7 +123,7 @@ final class GameLibrary {
         // A separate empty view would hide the actions when the last match disappears.
         ListView list = view.findViewById(R.id.library_games);
         View actions = board.getLayoutInflater().inflate(R.layout.library_actions, list, false);
-        list.addHeaderView(actions, null, false);
+        list.addHeaderView(actions);
         list.setItemsCanFocus(true);
         TextView usage = actions.findViewById(R.id.library_usage);
         usage.setText(board.getString(R.string.library_usage, index.entries.size(),
@@ -168,6 +172,7 @@ final class GameLibrary {
         filter.run();
         AlertDialog dialog = new AlertDialog.Builder(board).setTitle(R.string.game_library)
                 .setView(view).setNegativeButton(R.string.cancel, null).show();
+        tabOrder(dialog, query, stars, actions, list, items);
         actions.findViewById(R.id.library_import).setOnClickListener(v -> {
             dialog.dismiss();
             pick(IMPORT);
@@ -229,12 +234,50 @@ final class GameLibrary {
         });
         list.setOnItemClickListener((parent, row, position, id) -> {
             LibraryStore.Entry entry = (LibraryStore.Entry) parent.getItemAtPosition(position);
+            if (entry == null) return; // The action header has no game.
             dialog.dismiss();
             submit(R.string.library_unavailable, store -> {
                 String text = store.read(entry.id);
                 byte[] snapshot = new LibraryPgn(text).snapshot();
                 return () -> preview(index, entry, text, snapshot);
             });
+        });
+    }
+
+    // Tab moves between controls. Arrow keys navigate games inside the list.
+    // ListView otherwise consumes Tab and skips the actions in the header.
+    private static void tabOrder(AlertDialog dialog, View search, View stars, View actions,
+                                 ListView list, ArrayAdapter<LibraryStore.Entry> games) {
+        dialog.setOnKeyListener((d, key, event) -> {
+            if (key != KeyEvent.KEYCODE_TAB ||
+                    !(event.hasNoModifiers() || event.hasModifiers(KeyEvent.META_SHIFT_ON)))
+                return false;
+            if (event.getAction() != KeyEvent.ACTION_DOWN) return true;
+            ArrayList<View> order = new ArrayList<>();
+            order.add(search);
+            order.add(stars);
+            int firstAction = order.size();
+            actions.addFocusables(order, View.FOCUS_FORWARD, View.FOCUSABLES_ALL);
+            int firstAfterActions = order.size();
+            if (!games.isEmpty()) order.add(list);
+            order.add(dialog.getButton(AlertDialog.BUTTON_NEGATIVE));
+            int i = order.indexOf(dialog.getCurrentFocus());
+            if (i < 0) i = event.isShiftPressed() ? 0 : -1;
+            int step = event.isShiftPressed() ? -1 : 1;
+            do {
+                i = (i + step + order.size()) % order.size();
+            } while (!order.get(i).isEnabled());
+            View next = order.get(i);
+            boolean header = i >= firstAction && i < firstAfterActions;
+            if (next == list || (header && (list.isFocused() || !actions.isShown()))) {
+                // ListView restores focus to its selected row during layout. Select the
+                // right row first, then focus the list or the specific header button.
+                list.setSelection(header ? 0 : list.getHeaderViewsCount());
+                OneShotPreDrawListener.add(list, next::requestFocus);
+            } else {
+                next.requestFocus();
+            }
+            return true;
         });
     }
 

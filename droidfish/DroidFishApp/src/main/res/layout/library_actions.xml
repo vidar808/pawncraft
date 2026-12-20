@@ -4,6 +4,9 @@
 
     <TextView android:id="@+id/library_usage" android:layout_width="match_parent"
         android:layout_height="wrap_content" android:paddingTop="4dp" />
+    <TextView android:id="@+id/library_empty" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:gravity="center"
+        android:padding="8dp" android:accessibilityLiveRegion="polite" />
     <TextView android:id="@+id/library_active" android:layout_width="match_parent"
         android:layout_height="wrap_content" android:maxLines="2" android:ellipsize="end"
         android:visibility="gone" android:accessibilityLiveRegion="polite" />
@@ -44,7 +47,4 @@
     <Button android:id="@+id/library_undo" android:layout_width="match_parent"
         android:layout_height="wrap_content" android:visibility="gone"
         android:textAllCaps="false" style="?android:attr/borderlessButtonStyle" />
-    <TextView android:id="@+id/library_empty" android:layout_width="match_parent"
-        android:layout_height="wrap_content" android:gravity="center"
-        android:padding="12dp" />
 </LinearLayout>

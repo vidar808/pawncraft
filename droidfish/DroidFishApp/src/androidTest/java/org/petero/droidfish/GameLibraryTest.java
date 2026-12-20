@@ -5,7 +5,9 @@ import android.app.Instrumentation;
 import android.content.Intent;
 import android.graphics.Rect;
 import android.net.Uri;
+import android.os.SystemClock;
 import android.util.TypedValue;
+import android.view.KeyEvent;
 import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.TextView;
@@ -36,6 +38,7 @@ import static androidx.test.espresso.action.ViewActions.scrollTo;
 import static androidx.test.espresso.assertion.ViewAssertions.matches;
 import static androidx.test.espresso.intent.matcher.IntentMatchers.hasAction;
 import static androidx.test.espresso.matcher.RootMatchers.isDialog;
+import static androidx.test.espresso.matcher.ViewMatchers.hasFocus;
 import static androidx.test.espresso.matcher.ViewMatchers.isCompletelyDisplayed;
 import static androidx.test.espresso.matcher.ViewMatchers.isDisplayed;
 import static androidx.test.espresso.matcher.ViewMatchers.withId;
@@ -90,6 +93,34 @@ public class GameLibraryTest extends BoardTestFixture {
                 .inAdapterView(withId(R.id.library_games)).inRoot(isDialog()).perform(click()));
         TestWindows.retry(() -> onView(withId(R.id.library_star)).inRoot(isDialog())
                 .check(matches(isDisplayed())));
+    }
+
+    private void tabTo(int id, boolean reverse) {
+        long now = SystemClock.uptimeMillis();
+        for (int action : new int[]{KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP})
+            instrumentation.sendKeySync(new KeyEvent(now, SystemClock.uptimeMillis(), action,
+                    KeyEvent.KEYCODE_TAB, 0, reverse ? KeyEvent.META_SHIFT_ON : 0));
+        instrumentation.waitForIdleSync();
+        TestWindows.retry(() -> onView(withId(id)).inRoot(isDialog()).check(matches(hasFocus())));
+    }
+
+    @Test public void tabVisitsLibraryActionsAndLeavesTheGameList() throws Exception {
+        try (LibraryStore db = store()) {
+            assertEquals(2, db.add(A + "\n" + B));
+        }
+        open();
+        instrumentation.setInTouchMode(false);
+        onView(withId(R.id.library_favorites)).inRoot(isDialog()).check((v, error) -> {
+            if (error != null) throw error;
+            assertTrue(v.requestFocus());
+        });
+        for (int id : new int[]{R.id.library_select, R.id.library_filters, R.id.library_stats,
+                R.id.library_import, R.id.library_save, R.id.library_backup, R.id.library_restore,
+                R.id.library_games, android.R.id.button2})
+            tabTo(id, false);
+        tabTo(R.id.library_games, true);
+        tabTo(R.id.library_restore, true);
+        tap(android.R.id.button2);
     }
 
     @Test public void shortLibraryScrollsActionsWithoutLosingCancelOrGames() throws Exception {

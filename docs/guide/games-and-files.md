@@ -6,7 +6,7 @@ How to open, save and share games, set up a position, and install endgame tableb
 
 ## Game library
 
-Scroll to the top of the game list to find the library actions. Search and **Cancel** stay in place as you scroll.
+Scroll to the top of the game list to find the library actions. Search and **Cancel** stay in place as you scroll. With a keyboard, use Tab and Shift+Tab to move between controls and the arrow keys to browse games.
 
 Choose **Menu > Game library > Save game** to keep a PGN copy of the current game with its comments, variations and annotations. Saving a changed game adds another copy. Identical PGN text is skipped. Search by player, event, date or the first few moves and select **Favorites** to narrow the list.
 

@@ -24,6 +24,7 @@ GROUPS = {
     },
     "library": {
         "GameLibraryTest": [
+            "tabVisitsLibraryActionsAndLeavesTheGameList",
             "shortLibraryScrollsActionsWithoutLosingCancelOrGames",
             "searchFavoriteAndConfirmDeletion", "saveOpenAndClearHistoryIndependently",
             "byteLimitAndHeaderlessGameSurviveReopen", "failedCheckpointRefusesLibraryOpen",
