@@ -69,6 +69,10 @@
         "qa/mobile-ux.md",
         "qa/fixtures/mobile-ux.pgn",
         "qa/android/capability_support.py",
+        "qa/android/emulators.py",
+        "qa/android/run_instrumentation.py",
+        "qa/android/serial_regression.py",
+        "qa/android/test_capability_reliability.py",
         "qa/conftest.py",
         "qa/android/test_capability_configuration.py",
         "qa/android/test_capability_connections.py",
@@ -646,6 +650,41 @@
         "-o",
         "cache_dir={result}/cache/android-talkback",
         "--junitxml={result}/android-talkback.xml"
+      ]
+    },
+    {
+      "id": "android-reliability",
+      "description": "Opt-in focused replay of the pairing, library and backup groups",
+      "cwd": "qa",
+      "requires": [
+        "adb"
+      ],
+      "android": true,
+      "depends": [
+        "android-build"
+      ],
+      "timeout": 630,
+      "inputs": [
+        "qa/conftest.py",
+        "qa/android/capability_support.py",
+        "qa/android/test_capability_connections.py",
+        "qa/android/test_capability_ui.py",
+        "qa/android/test_capability_reliability.py",
+        "droidfish/DroidFishApp/src/main/java/**/*.java",
+        "droidfish/DroidFishApp/src/main/res/**/*.xml",
+        "droidfish/DroidFishApp/src/androidTest/**/*.java"
+      ],
+      "child_junit": "android-reliability.device.xml",
+      "device_receipt": "android-reliability.receipt.json",
+      "command": [
+        "{python}",
+        "-m",
+        "pytest",
+        "android/test_capability_reliability.py",
+        "-q",
+        "-o",
+        "cache_dir={result}/cache/android-reliability",
+        "--junitxml={result}/android-reliability.xml"
       ]
     }
   ],

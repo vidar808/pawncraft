@@ -10,6 +10,7 @@ from qa import run
 from qa.android import capability_support as support
 from qa.android import test_capability_configuration as configuration
 from qa.android import test_capability_connections as connections
+from qa.android import test_capability_reliability as reliability
 from qa.android import test_capability_talkback as talkback
 from qa.android import test_capability_ui as ui
 
@@ -159,6 +160,7 @@ def test_overlapping_groups_rejected_before_install():
     ("android-connections", connections, 39),
     ("android-gameplay-configuration", configuration, 21),
     ("android-talkback", talkback, 7),
+    ("android-reliability", reliability, 26),
 ])
 def test_android_suite_coverage_and_deadlines(suite, module, methods):
     catalog = json.loads(run.CATALOG.read_text())
