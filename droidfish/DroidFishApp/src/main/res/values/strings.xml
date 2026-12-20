@@ -210,7 +210,7 @@ If you are running on battery power, it is recommended that you change settings 
     <string name="library_undo_confirm">Restore the previous collections and tags for all %1$d affected games, including any hidden by filters?</string>
     <string name="library_undo_failed">Could not undo this edit. Reopen the library to check the latest changes.</string>
     <string name="library_export_count">Games exported: %1$d</string>
-    <string name="library_search">Search games or tags</string>
+    <string name="library_search">Search library</string>
     <string name="library_organize">Organize game</string>
     <string name="library_collections">Collections</string>
     <string name="library_tags">Tags</string>

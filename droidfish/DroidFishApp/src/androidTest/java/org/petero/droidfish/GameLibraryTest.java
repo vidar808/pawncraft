@@ -3,7 +3,12 @@ package org.petero.droidfish;
 import android.app.Activity;
 import android.app.Instrumentation;
 import android.content.Intent;
+import android.graphics.Rect;
 import android.net.Uri;
+import android.util.TypedValue;
+import android.widget.LinearLayout;
+import android.widget.ListView;
+import android.widget.TextView;
 
 import androidx.core.content.FileProvider;
 import androidx.test.espresso.intent.Intents;
@@ -31,6 +36,7 @@ import static androidx.test.espresso.action.ViewActions.scrollTo;
 import static androidx.test.espresso.assertion.ViewAssertions.matches;
 import static androidx.test.espresso.intent.matcher.IntentMatchers.hasAction;
 import static androidx.test.espresso.matcher.RootMatchers.isDialog;
+import static androidx.test.espresso.matcher.ViewMatchers.isCompletelyDisplayed;
 import static androidx.test.espresso.matcher.ViewMatchers.isDisplayed;
 import static androidx.test.espresso.matcher.ViewMatchers.withId;
 import static androidx.test.espresso.matcher.ViewMatchers.withText;
@@ -86,6 +92,44 @@ public class GameLibraryTest extends BoardTestFixture {
                 .check(matches(isDisplayed())));
     }
 
+    @Test public void shortLibraryScrollsActionsWithoutLosingCancelOrGames() throws Exception {
+        try (LibraryStore db = store()) {
+            assertEquals(2, db.add(A + "\n" + B));
+        }
+        String before = activity.ctrl.libraryPgn();
+        open();
+        // Constrain only this dialog, without changing device settings for other tests.
+        onView(withId(R.id.library_games)).inRoot(isDialog()).check((view, error) -> {
+            if (error != null) throw error;
+            ListView list = (ListView) view;
+            LinearLayout.LayoutParams params = (LinearLayout.LayoutParams) list.getLayoutParams();
+            params.height = Math.round(128 * list.getResources().getDisplayMetrics().density);
+            params.weight = 0;
+            list.setLayoutParams(params);
+            for (int id : new int[]{R.id.library_import, R.id.library_save,
+                    R.id.library_backup, R.id.library_restore}) {
+                TextView button = list.findViewById(id);
+                button.setTextSize(TypedValue.COMPLEX_UNIT_PX, 1.3f * button.getTextSize());
+            }
+        });
+        instrumentation.waitForIdleSync();
+        onView(withId(R.id.library_games)).inRoot(isDialog()).check((view, error) -> {
+            if (error != null) throw error;
+            ListView list = (ListView) view;
+            assertTrue(list.canScrollVertically(1));
+            Rect bounds = new Rect();
+            list.offsetDescendantRectToMyCoords(list.findViewById(R.id.library_import), bounds);
+            list.scrollListBy(bounds.top);
+        });
+        for (int id : new int[]{R.id.library_import, R.id.library_save, android.R.id.button2})
+            onView(withId(id)).inRoot(isDialog()).check(matches(isCompletelyDisplayed()));
+        choose("Anna");
+        onView(withId(R.id.library_pgn)).inRoot(isDialog()).check(matches(withText(A)));
+        tap(android.R.id.button2);
+        tap(android.R.id.button2);
+        assertEquals(before, activity.ctrl.libraryPgn());
+    }
+
     @Test public void searchFavoriteAndConfirmDeletion() throws Exception {
         try (LibraryStore db = store()) {
             assertEquals(2, db.add(A + "\n" + B));
@@ -126,7 +170,7 @@ public class GameLibraryTest extends BoardTestFixture {
             } catch (ChessParseError e) { throw new AssertionError(e); }
         });
         open();
-        tap(android.R.id.button1);
+        tap(R.id.library_save);
         tap(android.R.id.button2);
         main(() -> {
             try {
@@ -239,7 +283,7 @@ public class GameLibraryTest extends BoardTestFixture {
             picker(Intent.ACTION_OPEN_DOCUMENT, source);
             picker(Intent.ACTION_CREATE_DOCUMENT, dest);
             open();
-            tap(android.R.id.button3);
+            tap(R.id.library_import);
             choose("Anna");
             tap(android.R.id.button3);
             drain(GameLibrary.worker);

@@ -115,22 +115,26 @@ final class GameLibrary {
 
     private void showList(LibraryStore.Index index) {
         View view = board.getLayoutInflater().inflate(R.layout.game_library, null);
-        TextView usage = view.findViewById(R.id.library_usage);
+        // Keep search and Cancel accessible while controls and games share one scroll range.
+        // A separate empty view would hide the actions when the last match disappears.
+        ListView list = view.findViewById(R.id.library_games);
+        View actions = board.getLayoutInflater().inflate(R.layout.library_actions, list, false);
+        list.addHeaderView(actions, null, false);
+        list.setItemsCanFocus(true);
+        TextView usage = actions.findViewById(R.id.library_usage);
         usage.setText(board.getString(R.string.library_usage, index.entries.size(),
                 LibraryStore.MAX_GAMES, (index.bytes + 1023) / 1024, LibraryStore.MAX_BYTES >> 20));
         EditText query = view.findViewById(R.id.library_search);
         CheckBox stars = view.findViewById(R.id.library_favorites);
         query.setText(search);
         stars.setChecked(favorites);
-        ListView list = view.findViewById(R.id.library_games);
-        TextView empty = view.findViewById(R.id.library_empty);
+        TextView empty = actions.findViewById(R.id.library_empty);
         empty.setText(index.entries.isEmpty() ? R.string.library_empty : R.string.library_no_matches);
-        list.setEmptyView(empty);
         ArrayAdapter<LibraryStore.Entry> items = new ArrayAdapter<>(board, android.R.layout.simple_list_item_1);
         list.setAdapter(items);
-        TextView active = view.findViewById(R.id.library_active);
-        View select = view.findViewById(R.id.library_select);
-        View stats = view.findViewById(R.id.library_stats);
+        TextView active = actions.findViewById(R.id.library_active);
+        View select = actions.findViewById(R.id.library_select);
+        View stats = actions.findViewById(R.id.library_stats);
         stats.setOnClickListener(v -> statistics(items));
         Runnable filter = () -> {
             favorites = stars.isChecked();
@@ -142,13 +146,14 @@ final class GameLibrary {
                 if (organization.matches(entry, key, favorites))
                     items.add(entry);
             items.notifyDataSetChanged();
+            empty.setVisibility(items.isEmpty() ? View.VISIBLE : View.GONE);
             select.setEnabled(!items.isEmpty());
             stats.setEnabled(!items.isEmpty());
             String summary = organization.summary();
             active.setVisibility(summary.isEmpty() ? View.GONE : View.VISIBLE);
             active.setText(board.getString(R.string.library_matches, items.getCount(), summary));
         };
-        view.findViewById(R.id.library_filters).setOnClickListener(v -> organization.filters(index, filter, () -> {
+        actions.findViewById(R.id.library_filters).setOnClickListener(v -> organization.filters(index, filter, () -> {
             clearFilters();
             query.setText("");
             stars.setChecked(false);
@@ -162,12 +167,16 @@ final class GameLibrary {
         });
         filter.run();
         AlertDialog dialog = new AlertDialog.Builder(board).setTitle(R.string.game_library)
-                .setView(view).setNegativeButton(R.string.cancel, null)
-                .setNeutralButton(R.string.library_import, (d, i) -> pick(IMPORT))
-                .setPositiveButton(R.string.library_save, (d, i) -> {
-                    String pgn = board.ctrl.libraryPgn();
-                    submit(R.string.library_invalid, store -> added(store.add(pgn)));
-                }).show();
+                .setView(view).setNegativeButton(R.string.cancel, null).show();
+        actions.findViewById(R.id.library_import).setOnClickListener(v -> {
+            dialog.dismiss();
+            pick(IMPORT);
+        });
+        actions.findViewById(R.id.library_save).setOnClickListener(v -> {
+            String pgn = board.ctrl.libraryPgn();
+            dialog.dismiss();
+            submit(R.string.library_invalid, store -> added(store.add(pgn)));
+        });
         select.setOnClickListener(v -> {
             dialog.dismiss();
             organization.select(index, items, new LibraryOrganization.Selection() {
@@ -191,7 +200,7 @@ final class GameLibrary {
             }, this::show);
         });
         if (index.undoCount > 0) {
-            TextView undo = view.findViewById(R.id.library_undo);
+            TextView undo = actions.findViewById(R.id.library_undo);
             undo.setVisibility(View.VISIBLE);
             undo.setText(board.getString(R.string.library_undo, index.undoCount));
             undo.setOnClickListener(v -> new AlertDialog.Builder(board).setTitle(undo.getText())
@@ -205,7 +214,7 @@ final class GameLibrary {
                         });
                     }).show());
         }
-        View backup = view.findViewById(R.id.library_backup);
+        View backup = actions.findViewById(R.id.library_backup);
         backup.setEnabled(!index.entries.isEmpty());
         backup.setOnClickListener(v -> new AlertDialog.Builder(board)
                 .setTitle(R.string.library_backup).setMessage(R.string.library_backup_explain)
@@ -214,12 +223,12 @@ final class GameLibrary {
                     dialog.dismiss();
                     pick(BACKUP);
                 }).show());
-        view.findViewById(R.id.library_restore).setOnClickListener(v -> {
+        actions.findViewById(R.id.library_restore).setOnClickListener(v -> {
             dialog.dismiss();
             pick(RESTORE);
         });
         list.setOnItemClickListener((parent, row, position, id) -> {
-            LibraryStore.Entry entry = items.getItem(position);
+            LibraryStore.Entry entry = (LibraryStore.Entry) parent.getItemAtPosition(position);
             dialog.dismiss();
             submit(R.string.library_unavailable, store -> {
                 String text = store.read(entry.id);

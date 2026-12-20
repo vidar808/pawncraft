@@ -1,0 +1,50 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:orientation="vertical">
+
+    <TextView android:id="@+id/library_usage" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:paddingTop="4dp" />
+    <TextView android:id="@+id/library_active" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:maxLines="2" android:ellipsize="end"
+        android:visibility="gone" android:accessibilityLiveRegion="polite" />
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal">
+        <Button android:id="@+id/library_select" android:layout_width="0dp"
+            android:layout_weight="1" android:layout_height="match_parent"
+            style="?android:attr/borderlessButtonStyle"
+            android:textAllCaps="false" android:text="@string/library_select" />
+        <Button android:id="@+id/library_filters" android:layout_width="0dp"
+            android:layout_weight="1" android:layout_height="match_parent"
+            style="?android:attr/borderlessButtonStyle"
+            android:textAllCaps="false" android:text="@string/library_filters" />
+        <Button android:id="@+id/library_stats" android:layout_width="0dp"
+            android:layout_weight="1" android:layout_height="match_parent"
+            style="?android:attr/borderlessButtonStyle"
+            android:textAllCaps="false" android:text="@string/library_stats" />
+    </LinearLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal">
+        <Button android:id="@+id/library_import" android:layout_width="0dp"
+            android:layout_weight="1" android:layout_height="match_parent"
+            android:textAllCaps="false" android:text="@string/library_import" />
+        <Button android:id="@+id/library_save" android:layout_width="0dp"
+            android:layout_weight="1" android:layout_height="match_parent"
+            android:textAllCaps="false" android:text="@string/library_save" />
+    </LinearLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal">
+        <Button android:id="@+id/library_backup" android:layout_width="0dp"
+            android:layout_weight="1" android:layout_height="match_parent"
+            android:textAllCaps="false" android:text="@string/library_backup" />
+        <Button android:id="@+id/library_restore" android:layout_width="0dp"
+            android:layout_weight="1" android:layout_height="match_parent"
+            android:textAllCaps="false" android:text="@string/library_restore" />
+    </LinearLayout>
+    <Button android:id="@+id/library_undo" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:visibility="gone"
+        android:textAllCaps="false" style="?android:attr/borderlessButtonStyle" />
+    <TextView android:id="@+id/library_empty" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:gravity="center"
+        android:padding="12dp" />
+</LinearLayout>

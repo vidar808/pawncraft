@@ -131,7 +131,7 @@ The following suites each install the two APKs once. Each group starts its own i
 | --- | --- | ---: | ---: | ---: |
 | `android-gameplay-configuration` | White presets (6), Black presets (6), settings and strength (9) | 90 | 330 | 360 |
 | `android-connections` | Server list (3), connection checks (5), board recovery (13), silent connections (4), force move and older servers (3), pairing by code (11) | 180 | 1140 | 1170 |
-| `android-ui` | Board, menus and animation (19), game library and backup (12), organization and batch actions (13), statistics (5), checkpoints (5), history and recovery (18), editing (9), headers (6), final mate line (1) | 120 | 1140 | 1170 |
+| `android-ui` | Board, menus and animation (19), game library and backup (13), organization and batch actions (13), statistics (5), checkpoints (5), history and recovery (18), editing (9), headers (6), final mate line (1) | 120 | 1140 | 1170 |
 | `android-talkback` (opt-in) | Board, rotation and editing (1), rotation focus (4), fixed header result (1), opening book (1) | 120 | 540 | 570 |
 
 Open `*.receipt.json` for the case list, APK hashes, serial, group timings and outcome. Configuration uses the prefix `android-configuration`. Each command appends to `*.instrumentation.txt` under its group name. The receipt and device JUnit file record the cases completed so far. A missing, repeated, skipped or failed method, an incomplete total or a deadline stops the suite. A partial receipt remains a failure even when the cases that finished passed. Keep failed artifacts and use a new output directory for any repeat.

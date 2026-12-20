@@ -6,6 +6,8 @@ How to open, save and share games, set up a position, and install endgame tableb
 
 ## Game library
 
+Scroll to the top of the game list to find the library actions. Search and **Cancel** stay in place as you scroll.
+
 Choose **Menu > Game library > Save game** to keep a PGN copy of the current game with its comments, variations and annotations. Saving a changed game adds another copy. Identical PGN text is skipped. Search by player, event, date or the first few moves and select **Favorites** to narrow the list.
 
 Tap a game to preview it. Check **Favorite** to keep it in your favorites. **Open** starts at the initial position in Edit Game mode. To return to the previous board, use **Menu > Game history**. Clearing history leaves saved games alone.
