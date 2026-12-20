@@ -31,8 +31,11 @@ import java.util.concurrent.TimeUnit;
 import static androidx.test.espresso.Espresso.onView;
 import static androidx.test.espresso.action.ViewActions.click;
 import static androidx.test.espresso.assertion.ViewAssertions.matches;
+import static androidx.test.espresso.matcher.ViewMatchers.isCompletelyDisplayed;
 import static androidx.test.espresso.matcher.ViewMatchers.isDisplayed;
+import static androidx.test.espresso.matcher.ViewMatchers.isEnabled;
 import static androidx.test.espresso.matcher.ViewMatchers.withText;
+import static org.hamcrest.Matchers.allOf;
 import static org.junit.Assert.*;
 
 /** Use the same controller, preference format and cache as the play screen. */
@@ -244,18 +247,26 @@ public class GameRecoveryTest extends BoardTestFixture {
         });
     }
 
+    private void awaitSaveWarning(int message) {
+        // During the slide-in the text can be attached while Retry is still
+        // off screen. Wait for the target before sending a single click.
+        TestWindows.retry(() -> onView(allOf(withText(R.string.retry_game_save), isCompletelyDisplayed()))
+                .check(matches(isEnabled())));
+        onView(withText(message)).check(matches(isDisplayed()));
+    }
+
     @Test public void warningOffersRetryOnTheLiveBoard() throws Exception {
         GameStateStore failing = unwritablePreferences(backup);
         main(() -> {
             move("e2e4");
             saves(activity).save(failing, activity.ctrl.toByteArray());
         });
-        TestWindows.retry(() -> onView(withText(R.string.game_recovery_copy)).check(matches(isDisplayed())));
+        awaitSaveWarning(R.string.game_recovery_copy);
         // Remove the isolated test copy. Verify Retry from the activity's own
         // preferences alone, without mixing the two stores' sequence numbers.
         assertTrue(backup.delete());
         main(() -> saves(activity).save(failing, null));
-        TestWindows.retry(() -> onView(withText(R.string.game_recovery_failed)).check(matches(isDisplayed())));
+        awaitSaveWarning(R.string.game_recovery_failed);
         main(() -> move("e7e5"));
         onView(withText(R.string.retry_game_save)).perform(click());
         main(() -> saves(activity).stopping());
@@ -338,7 +349,7 @@ public class GameRecoveryTest extends BoardTestFixture {
     }
 
     private void retryCurrentGame() throws Exception {
-        TestWindows.retry(() -> onView(withText(R.string.game_recovery_failed)).check(matches(isDisplayed())));
+        awaitSaveWarning(R.string.game_recovery_failed);
         String position = activity.ctrl.getFEN();
         onView(withText(R.string.retry_game_save)).perform(click());
         drainWrites();
@@ -420,7 +431,7 @@ public class GameRecoveryTest extends BoardTestFixture {
         main(() -> board = activity.findViewById(R.id.chessboard));
         drainWrites();
         assertEquals(position, activity.ctrl.getFEN());
-        TestWindows.retry(() -> onView(withText(R.string.game_recovery_failed)).check(matches(isDisplayed())));
+        awaitSaveWarning(R.string.game_recovery_failed);
         main(this::rebuildBoard);
         retryCurrentGame();
     }
@@ -434,7 +445,7 @@ public class GameRecoveryTest extends BoardTestFixture {
             activity.ctrl.setGuiPaused(false);
         });
         drainWrites();
-        TestWindows.retry(() -> onView(withText(R.string.game_recovery_failed)).check(matches(isDisplayed())));
+        awaitSaveWarning(R.string.game_recovery_failed);
         useStore(store());
         long sequence = preferences.getLong("gameStateSequence", 0);
         main(() -> {
