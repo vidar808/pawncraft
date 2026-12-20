@@ -593,7 +593,7 @@
       "depends": [
         "android-build"
       ],
-      "timeout": 1290,
+      "timeout": 1410,
       "inputs": [
         "qa/conftest.py",
         "qa/android/capability_support.py",

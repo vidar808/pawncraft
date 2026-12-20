@@ -1,9 +1,12 @@
 package org.petero.droidfish;
 
+import android.app.Instrumentation;
 import android.content.Context;
 import android.content.ContextWrapper;
+import android.content.Intent;
 import android.content.SharedPreferences;
 import android.os.Bundle;
+import android.view.View;
 
 import org.junit.After;
 import org.junit.Before;
@@ -14,7 +17,11 @@ import org.petero.droidfish.gamelogic.TextIO;
 
 import java.io.File;
 import java.io.FileOutputStream;
+import java.lang.reflect.Field;
 import java.util.Arrays;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executor;
+import java.util.concurrent.TimeUnit;
 
 import static androidx.test.espresso.Espresso.onView;
 import static androidx.test.espresso.action.ViewActions.click;
@@ -247,5 +254,133 @@ public class GameRecoveryTest extends BoardTestFixture {
             assertFalse(store().restore(null, activity.ctrl));
             assertEquals(position, activity.ctrl.getFEN());
         });
+    }
+
+    private GameStateStore blockedStore() throws Exception {
+        assertTrue(backup.createNewFile());
+        return unwritablePreferences(new File(backup, "cannot-create"));
+    }
+
+    // Swap only this board's store. Do not change the actual application directory permissions.
+    private void useStore(GameStateStore replacement) throws Exception {
+        Field field = DroidFish.class.getDeclaredField("gameState");
+        field.setAccessible(true);
+        main(() -> {
+            try { field.set(activity, replacement); }
+            catch (IllegalAccessException e) { throw new AssertionError(e); }
+        });
+    }
+
+    private static Executor writer() throws Exception {
+        Field field = GameSaveQueue.class.getDeclaredField("writer");
+        field.setAccessible(true);
+        return (Executor)field.get(null);
+    }
+
+    private void drainWrites() throws Exception {
+        CountDownLatch drained = new CountDownLatch(1);
+        writer().execute(drained::countDown);
+        assertTrue(drained.await(10, TimeUnit.SECONDS));
+        instrumentation.waitForIdleSync();
+    }
+
+    private DroidFish nextBoard(Runnable launch) {
+        Instrumentation.ActivityMonitor monitor = instrumentation.addMonitor(
+                DroidFish.class.getName(), null, false);
+        main(launch);
+        DroidFish next = (DroidFish)instrumentation.waitForMonitorWithTimeout(monitor, 10000);
+        assertNotNull(next);
+        assertNotSame(activity, next);
+        TestWindows.awaitFocus(instrumentation, next);
+        return next;
+    }
+
+    private void retryCurrentGame() throws Exception {
+        TestWindows.retry(() -> onView(withText(R.string.game_recovery_failed)).check(matches(isDisplayed())));
+        String position = activity.ctrl.getFEN();
+        onView(withText(R.string.retry_game_save)).perform(click());
+        drainWrites();
+        main(() -> {
+            assertNull(activity.findViewById(com.google.android.material.R.id.snackbar_action));
+            reset(false);
+            assertFalse(store().restore(null, activity.ctrl));
+            assertEquals(position, activity.ctrl.getFEN());
+        });
+    }
+
+    private void switchBoards(boolean overlap) throws Exception {
+        useStore(blockedStore());
+        main(() -> move("e2e4"));
+        // Keep A's pause write outstanding until B is visible, or until B has
+        // also queued a pause write. The lifecycle must still make progress.
+        CountDownLatch release = new CountDownLatch(1);
+        writer().execute(() -> {
+            try { release.await(30, TimeUnit.SECONDS); }
+            catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+        });
+        DroidFish other = null;
+        try {
+            other = nextBoard(() -> activity.startActivity(new Intent(activity, DroidFish.class)));
+            if (overlap) {
+                TestWindows.finishAndWait(instrumentation, other);
+                other = null;
+            } else {
+                release.countDown();
+                drainWrites();
+                DroidFish visible = other;
+                main(() -> assertNull("A's failed save leaked to B",
+                        visible.findViewById(com.google.android.material.R.id.snackbar_action)));
+            }
+        } finally {
+            release.countDown();
+            TestWindows.finishAndWait(instrumentation, other);
+        }
+        TestWindows.awaitFocus(instrumentation, activity);
+        drainWrites();
+        useStore(store());
+        retryCurrentGame();
+    }
+
+    @Test public void delayedFailureBelongsToPausedBoard() throws Exception {
+        switchBoards(false);
+    }
+
+    @Test public void overlappingBoardSuccessDoesNotEraseFailure() throws Exception {
+        switchBoards(true);
+    }
+
+    @Test public void recreatedBoardKeepsFailedSaveAcrossLayoutRebuild() throws Exception {
+        useStore(blockedStore());
+        main(() -> move("e2e4"));
+        String position = activity.ctrl.getFEN();
+        activity = nextBoard(activity::recreate);
+        drainWrites();
+        assertEquals(position, activity.ctrl.getFEN());
+        TestWindows.retry(() -> onView(withText(R.string.game_recovery_failed)).check(matches(isDisplayed())));
+        main(this::rebuildBoard);
+        retryCurrentGame();
+    }
+
+    @Test public void replacementInvalidatesBackgroundRetry() throws Exception {
+        useStore(blockedStore());
+        main(() -> {
+            move("e2e4");
+            activity.ctrl.setGuiPaused(true);
+            activity.ctrl.repeatLastMove(); // The same callback as an engine reply while paused.
+            activity.ctrl.setGuiPaused(false);
+        });
+        drainWrites();
+        TestWindows.retry(() -> onView(withText(R.string.game_recovery_failed)).check(matches(isDisplayed())));
+        useStore(store());
+        long sequence = preferences.getLong("gameStateSequence", 0);
+        main(() -> {
+            View stale = activity.findViewById(com.google.android.material.R.id.snackbar_action);
+            assertNotNull(stale);
+            reset(false);
+            stale.performClick(); // Even an already-dispatched action must not save the replacement.
+        });
+        drainWrites();
+        assertEquals(sequence, preferences.getLong("gameStateSequence", 0));
+        main(() -> assertNull(activity.findViewById(com.google.android.material.R.id.snackbar_action)));
     }
 }

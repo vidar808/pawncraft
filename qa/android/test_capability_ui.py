@@ -77,6 +77,10 @@ GROUPS = {
         "failedImportAndStaleRestoreDoNotReplaceTheBoard", "damagedCopyAndClearHistoryLeaveBoardAlone",
         "discardVariationsKeepsABeforeMoveCheckpoint",
     ]},
+    "save-ownership": {"GameRecoveryTest": [
+        "delayedFailureBelongsToPausedBoard", "overlappingBoardSuccessDoesNotEraseFailure",
+        "recreatedBoardKeepsFailedSaveAcrossLayoutRebuild", "replacementInvalidatesBackgroundRetry",
+    ]},
     "history-recovery": {
         "MoveHistoryTest": [
             "browseAndActivateRepeatedMovesInDifferentBranches", "tabReturnsAndRebuildKeepsUnplayedCursor",
