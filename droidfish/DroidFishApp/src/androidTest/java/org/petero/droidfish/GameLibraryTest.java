@@ -120,11 +120,10 @@ public class GameLibraryTest extends BoardTestFixture {
             assertEquals(2, db.add(A + "\n" + B));
         }
         open();
-        instrumentation.setInTouchMode(false);
-        onView(withId(R.id.library_favorites)).inRoot(isDialog()).check((v, error) -> {
-            if (error != null) throw error;
-            assertTrue(v.requestFocus());
-        });
+        tap(R.id.library_search);
+        tabTo(R.id.library_files, true);
+        tap(R.id.library_search);
+        tabTo(R.id.library_favorites, false);
         for (int id : new int[]{R.id.library_select, R.id.library_filters, R.id.library_stats,
                 R.id.library_games, android.R.id.button2, android.R.id.button1,
                 R.id.library_files, R.id.library_search})

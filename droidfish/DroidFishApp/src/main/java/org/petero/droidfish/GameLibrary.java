@@ -336,10 +336,11 @@ final class GameLibrary {
                 // right row first, then focus the list or the specific header button.
                 list.setSelection(header ? 0 : list.getHeaderViewsCount());
                 OneShotPreDrawListener.add(list, next::requestFocus);
-            } else {
-                next.requestFocus();
+                return true;
             }
-            return true;
+            // A tap in Search leaves the window in touch mode. Pre-IME Tab runs
+            // before Android normally exits it, so buttons still reject ordinary focus.
+            return next.isInTouchMode() ? next.requestFocusFromTouch() : next.requestFocus();
         };
         search.tabListener = navigate;
         dialog.setOnKeyListener((d, key, event) -> navigate.onKey(dialog.getCurrentFocus(), key, event));
