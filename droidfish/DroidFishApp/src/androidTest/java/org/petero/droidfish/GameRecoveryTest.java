@@ -243,17 +243,17 @@ public class GameRecoveryTest extends BoardTestFixture {
         GameStateStore failing = unwritablePreferences(backup);
         main(() -> {
             move("e2e4");
-            saves().save(failing, activity.ctrl.toByteArray());
+            saves(activity).save(failing, activity.ctrl.toByteArray());
         });
         TestWindows.retry(() -> onView(withText(R.string.game_recovery_copy)).check(matches(isDisplayed())));
         // Remove the isolated test copy. Verify Retry from the activity's own
         // preferences alone, without mixing the two stores' sequence numbers.
         assertTrue(backup.delete());
-        main(() -> saves().save(failing, null));
+        main(() -> saves(activity).save(failing, null));
         TestWindows.retry(() -> onView(withText(R.string.game_recovery_failed)).check(matches(isDisplayed())));
         main(() -> move("e7e5"));
         onView(withText(R.string.retry_game_save)).perform(click());
-        main(() -> saves().stopping());
+        main(() -> saves(activity).stopping());
         instrumentation.waitForIdleSync();
         main(() -> {
             String position = activity.ctrl.getFEN();
@@ -263,8 +263,8 @@ public class GameRecoveryTest extends BoardTestFixture {
         });
     }
 
-    private GameSaveQueue saves() {
-        return new androidx.lifecycle.ViewModelProvider(activity).get(GameViewModel.class).saves;
+    private static GameSaveQueue saves(DroidFish board) {
+        return new androidx.lifecycle.ViewModelProvider(board).get(GameViewModel.class).saves;
     }
 
     private GameStateStore blockedStore() throws Exception {
@@ -324,21 +324,31 @@ public class GameRecoveryTest extends BoardTestFixture {
         main(() -> move("e2e4"));
         // Keep A's pause write outstanding until B is visible, or until B has
         // also queued a pause write. The lifecycle must still make progress.
-        CountDownLatch release = new CountDownLatch(1);
+        long before = preferences.getLong("gameStateSequence", 0);
+        GameSaveQueue[] second = new GameSaveQueue[1];
+        CountDownLatch blocked = new CountDownLatch(1), release = new CountDownLatch(1);
+        CountDownLatch unblocked = new CountDownLatch(1);
         writer().execute(() -> {
+            blocked.countDown();
             try { release.await(30, TimeUnit.SECONDS); }
             catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+            finally { unblocked.countDown(); }
         });
         DroidFish other = null;
         try {
+            assertTrue(blocked.await(10, TimeUnit.SECONDS));
             other = nextBoard(() -> activity.startActivity(new Intent(activity, DroidFish.class)));
+            DroidFish visible = other;
+            main(() -> second[0] = saves(visible));
             if (overlap) {
                 TestWindows.finishAndWait(instrumentation, other);
+                assertTrue("B must have paused and finished", other.isDestroyed());
+                assertEquals("Writer released before B paused", 1, unblocked.getCount());
+                assertEquals(before, preferences.getLong("gameStateSequence", 0));
                 other = null;
             } else {
                 release.countDown();
                 drainWrites();
-                DroidFish visible = other;
                 main(() -> assertNull("A's failed save leaked to B",
                         visible.findViewById(com.google.android.material.R.id.snackbar_action)));
             }
@@ -348,6 +358,15 @@ public class GameRecoveryTest extends BoardTestFixture {
         }
         TestWindows.awaitFocus(instrumentation, activity);
         drainWrites();
+        // A used separate, blocked preferences. Only B could have advanced
+        // the real sequence. A failed commit can update it in memory, so
+        // also check the completed writer result before retrying A.
+        assertEquals(before + 1, preferences.getLong("gameStateSequence", 0));
+        main(() -> {
+            GameSaveQueue.Listener check = result -> assertEquals(Result.SAVED, result);
+            second[0].resume(check, false);
+            second[0].pause(check);
+        });
         useStore(store());
         retryCurrentGame();
     }
