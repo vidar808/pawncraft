@@ -30,6 +30,10 @@ Choose **Game library > Stats** to see the results of all matching games. Narrow
 
 Tap **All matching games** and choose a player to see wins, draws and losses from that player’s side. Switch between **By opening**, **By opponent** and **By color**. Groups with more games appear first. Closing Stats returns to the same library view.
 
+Tap a group name or total to list its games in library order. Tap a result with a nonzero count to see just those games. Use the result menu above the list to switch between results, including **Unfinished** when available. For example, a player’s **Wins** include games they won as Black.
+
+Choose a game to read its saved PGN, including comments and variations. Use **Back** to return to the same list, then again to return to the report. Reading a game leaves your current board and the library’s undo history in place.
+
 Names come from the White and Black PGN headers. Capitalization and surrounding spaces are ignored. Missing names and names longer than 256 characters appear as unknown opponents. Games with the same name on both sides remain in the overview and are excluded from that player’s results.
 
 Opening groups use the PGN’s ECO code and opening name, ignoring variations. If both are missing, Pawncraft checks the main line against its opening database for games from the standard starting position. Other unclassified games appear under **Unknown opening**. This lookup does not edit saved headers.

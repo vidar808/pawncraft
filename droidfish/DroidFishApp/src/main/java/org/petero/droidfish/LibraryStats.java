@@ -1,31 +1,58 @@
 package org.petero.droidfish;
 
 import java.text.Normalizer;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.EnumMap;
+import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 
 /** Accumulate one game at a time. No PGNs or game trees are retained. */
 final class LibraryStats {
-    static final class Record {
-        int wins, draws, losses, unfinished;
+    enum Outcome {
+        ALL, WIN, DRAW, LOSS, UNFINISHED;
 
-        int completed() { return wins + draws + losses; }
-        int total() { return completed() + unfinished; }
-
-        private void add(String result, boolean asBlack) {
+        static Outcome from(String result, boolean asBlack) {
             switch (result) {
-            case "1-0":
-                if (asBlack) losses++; else wins++;
-                break;
-            case "0-1":
-                if (asBlack) wins++; else losses++;
-                break;
-            case "1/2-1/2":
-                draws++;
-                break;
-            default:
-                unfinished++;
+            case "1-0": return asBlack ? LOSS : WIN;
+            case "0-1": return asBlack ? WIN : LOSS;
+            case "1/2-1/2": return DRAW;
+            default: return UNFINISHED;
             }
+        }
+    }
+
+    static final class Record {
+        // Positions refer to the filtered snapshot in library order. Counts come from
+        // these same lists so that every number opens exactly the games it counted.
+        private final Map<Outcome, List<Integer>> games = new EnumMap<>(Outcome.class);
+
+        List<Integer> positions(Outcome outcome) {
+            List<Integer> group = games.get(outcome);
+            return group == null ? Collections.emptyList() : Collections.unmodifiableList(group);
+        }
+
+        int count(Outcome outcome) {
+            List<Integer> group = games.get(outcome);
+            return group == null ? 0 : group.size();
+        }
+
+        int completed() { return total() - count(Outcome.UNFINISHED); }
+        int total() { return count(Outcome.ALL); }
+
+        private void add(int position, Outcome outcome) {
+            append(position, Outcome.ALL);
+            append(position, outcome);
+        }
+
+        private void append(int position, Outcome outcome) {
+            List<Integer> group = games.get(outcome);
+            if (group == null) {
+                group = new ArrayList<>();
+                games.put(outcome, group);
+            }
+            group.add(position);
         }
     }
 
@@ -45,12 +72,12 @@ final class LibraryStats {
             return record;
         }
 
-        private void add(String result, String opening, String opponent, boolean asBlack) {
-            overall.add(result, asBlack);
-            group(openings, opening).add(result, asBlack);
+        private void add(int position, Outcome outcome, String opening, String opponent, boolean asBlack) {
+            overall.add(position, outcome);
+            group(openings, opening).add(position, outcome);
             if (opponent != null) {
-                (asBlack ? black : white).add(result, asBlack);
-                group(opponents, opponent).add(result, asBlack);
+                (asBlack ? black : white).add(position, outcome);
+                group(opponents, opponent).add(position, outcome);
             }
         }
     }
@@ -79,12 +106,14 @@ final class LibraryStats {
     void add(String white, String black, String opening, String result) {
         white = name(white);
         black = name(black);
-        all.add(result, opening, null, false);
+        int position = all.overall.total();
+        Outcome resultForWhite = Outcome.from(result, false);
+        all.add(position, resultForWhite, opening, null, false);
         if (!white.isEmpty() && white.equalsIgnoreCase(black)) {
             player(white).ambiguous++;
             return;
         }
-        if (!white.isEmpty()) player(white).add(result, opening, black, false);
-        if (!black.isEmpty()) player(black).add(result, opening, white, true);
+        if (!white.isEmpty()) player(white).add(position, resultForWhite, opening, black, false);
+        if (!black.isEmpty()) player(black).add(position, Outcome.from(result, true), opening, white, true);
     }
 }

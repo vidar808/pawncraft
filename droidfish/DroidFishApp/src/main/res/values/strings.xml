@@ -173,6 +173,15 @@ If you are running on battery power, it is recommended that you change settings 
     <string name="stats_title">Game statistics</string>
     <string name="stats_loading">Reading matching games…</string>
     <string name="stats_error">Could not read all matching games. No statistics shown.</string>
+    <string name="stats_games">Review games</string>
+    <string name="stats_results">All results</string>
+    <string name="stats_result">Filter by result</string>
+    <string name="stats_count">%1$s (%2$d)</string>
+    <string name="stats_unfinished">Unfinished</string>
+    <string name="stats_review">Saved game (PGN)</string>
+    <string name="stats_reading">Reading game…</string>
+    <string name="stats_missing">Could not read this saved game.</string>
+    <string name="stats_hint">Tap a group, total or result to see its games.</string>
     <string name="stats_player">Choose a player</string>
     <string name="stats_scope">Matching games: %1$d · Choose a player</string>
     <string name="stats_scope_anon">Matching games: %1$d · No player names available</string>

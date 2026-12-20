@@ -60,6 +60,9 @@ GROUPS = {
         "switchPlayerAndBreakdownWithinSearchPreservingBoardAndUndo",
         "respectFavoritesCollectionTagAndResultTogether",
         "unfinishedOnlyAndNoMatchesDoNotClaimZeroPercent",
+        "drillIntoOverviewOpeningAndBlackWins",
+        "reviewAnnotatedGameAndReturnThroughOpponentAndColor",
+        "unavailableGameLeavesReportAndBoardIntact",
         "cancelWhileQueuedKeepsLibraryOpen",
     ]},
     "checkpoints": {"GameHistoryTest": [

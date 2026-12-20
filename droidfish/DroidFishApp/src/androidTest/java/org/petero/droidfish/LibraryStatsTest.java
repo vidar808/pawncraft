@@ -1,5 +1,7 @@
 package org.petero.droidfish;
 
+import android.widget.ListView;
+
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
@@ -10,6 +12,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
 import static androidx.test.espresso.Espresso.onView;
+import static androidx.test.espresso.Espresso.pressBack;
 import static androidx.test.espresso.action.ViewActions.click;
 import static androidx.test.espresso.action.ViewActions.replaceText;
 import static androidx.test.espresso.assertion.ViewAssertions.matches;
@@ -125,6 +128,9 @@ public class LibraryStatsTest extends BoardTestFixture {
         overall(R.id.stats_total, "1 finished · 0 unfinished");
         choose(R.id.stats_player, "Anna");
         overall(R.id.stats_first, "Wins\n1 · 100%");
+        tapOverall(R.id.stats_first);
+        games("Wins (1)", 2);
+        pressBack();
         tap(android.R.id.button1);
         onView(withId(R.id.library_favorites)).inRoot(isDialog()).check(matches(isChecked()));
         tap(android.R.id.button2);
@@ -138,11 +144,121 @@ public class LibraryStatsTest extends BoardTestFixture {
         show();
         tap(R.id.library_stats);
         overall(R.id.stats_first, "White wins\n0 · —");
+        onView(allOf(withId(R.id.stats_first), isDescendantOfA(withId(R.id.stats_overall))))
+                .inRoot(isDialog()).check(matches(not(isClickable())));
+        tapOverall(R.id.stats_total);
+        games("All results (1)", 1);
+        choose(R.id.stats_outcome, "Unfinished (1)");
+        games("Unfinished (1)", 1);
+        pressBack();
         onView(withId(R.id.stats_player)).inRoot(isDialog()).check(matches(not(isEnabled())));
         tap(android.R.id.button1);
         onView(withId(R.id.library_search)).inRoot(isDialog()).perform(replaceText("absent"));
         onView(withId(R.id.library_stats)).inRoot(isDialog()).check(matches(not(isEnabled())));
         tap(android.R.id.button2);
+    }
+
+    private void tapOverall(int id) {
+        TestWindows.retry(() -> onView(allOf(withId(id), isDescendantOfA(withId(R.id.stats_overall))))
+                .inRoot(isDialog()).perform(click()));
+    }
+
+    private void games(String selection, long... ids) {
+        visible(selection);
+        onView(isAssignableFrom(ListView.class)).inRoot(isDialog()).check((view, error) -> {
+            if (error != null) throw error;
+            ListView list = (ListView) view;
+            assertEquals(ids.length, list.getCount() - list.getHeaderViewsCount());
+            for (int i = 0; i < ids.length; i++)
+                assertEquals(ids[i], ((LibraryStore.Entry) list.getItemAtPosition(
+                        list.getHeaderViewsCount() + i)).id);
+        });
+    }
+
+    @Test public void drillIntoOverviewOpeningAndBlackWins() throws Exception {
+        try (LibraryStore db = store()) { db.add(A + "\n" + B + "\n" + C); }
+        show();
+        tap(R.id.library_stats);
+        overall(R.id.stats_total, "2 finished · 1 unfinished");
+        tapOverall(R.id.stats_last);
+        games("Black wins (1)", 2);
+        choose(R.id.stats_outcome, "All results (3)");
+        games("All results (3)", 3, 2, 1);
+        pressBack();
+        onView(withText("B20 Sicilian")).inRoot(isDialog()).perform(click());
+        games("All results (1)", 1);
+        pressBack();
+        tap(android.R.id.button1);
+        tap(android.R.id.button2);
+    }
+
+    @Test public void reviewAnnotatedGameAndReturnThroughOpponentAndColor() throws Exception {
+        String board = activity.ctrl.libraryPgn();
+        // The regular library preview truncates at 4096 characters.
+        StringBuilder comment = new StringBuilder();
+        while (comment.length() < 4096) comment.append("Review the center. ");
+        String annotated = B.replace("d5", "d5 {" + comment + "Main line} (1... Nf6)");
+        long token;
+        String label;
+        try (LibraryStore db = store()) {
+            db.add(A + "\n" + annotated + "\n" + C + "\n" + D);
+            db.organizeSelected(new long[]{1, 2}, new LibraryGroups("Study", "Tactics"), false);
+            token = db.index().undoToken;
+            label = db.index().entries.get(2).toString();
+        }
+        show();
+        onView(withId(R.id.library_search)).inRoot(isDialog()).perform(replaceText("Club"));
+        tap(R.id.library_stats);
+        choose(R.id.stats_player, "Anna");
+        choose(R.id.stats_breakdown, "By opponent");
+        onView(withText("Léo")).inRoot(isDialog()).perform(click());
+        games("All results (2)", 2, 1);
+        choose(R.id.stats_outcome, "Wins (2)");
+        onView(withText(label)).inRoot(isDialog()).perform(click());
+        visible(annotated);
+        pressBack();
+        games("Wins (2)", 2, 1);
+        pressBack();
+        visible("Anna");
+        visible("By opponent");
+        choose(R.id.stats_breakdown, "By color");
+        onView(withText("White")).inRoot(isDialog()).perform(click());
+        games("All results (2)", 3, 1);
+        choose(R.id.stats_outcome, "Unfinished (1)");
+        games("Unfinished (1)", 3);
+        pressBack();
+        visible("By color");
+        pressBack();
+        onView(withId(R.id.library_search)).inRoot(isDialog()).check(matches(withText("Club")));
+        tap(android.R.id.button2);
+        assertEquals(board, activity.ctrl.libraryPgn());
+        try (LibraryStore db = store()) {
+            assertEquals(token, db.index().undoToken);
+            assertEquals(annotated, db.read(2));
+        }
+    }
+
+    @Test public void unavailableGameLeavesReportAndBoardIntact() throws Exception {
+        String board = activity.ctrl.libraryPgn();
+        String label;
+        try (LibraryStore db = store()) {
+            db.add(A);
+            label = db.index().entries.get(0).toString();
+        }
+        show();
+        tap(R.id.library_stats);
+        tapOverall(R.id.stats_first);
+        games("White wins (1)", 1);
+        try (LibraryStore db = store()) { db.delete(1); }
+        onView(withText(label)).inRoot(isDialog()).perform(click());
+        visible(activity.getString(R.string.stats_missing));
+        tap(android.R.id.button1);
+        games("White wins (1)", 1);
+        pressBack();
+        overall(R.id.stats_total, "1 finished · 0 unfinished");
+        pressBack();
+        tap(android.R.id.button2);
+        assertEquals(board, activity.ctrl.libraryPgn());
     }
 
     @Test public void cancelWhileQueuedKeepsLibraryOpen() throws Exception {

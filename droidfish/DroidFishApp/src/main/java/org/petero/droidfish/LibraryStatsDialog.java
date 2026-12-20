@@ -11,6 +11,8 @@ import android.widget.ListView;
 import android.widget.Spinner;
 import android.widget.TextView;
 
+import org.petero.droidfish.LibraryStats.Outcome;
+
 import java.text.NumberFormat;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -19,6 +21,10 @@ import java.util.Map;
 
 /** Recycle the breakdown rows and scroll the controls with the report on short screens. */
 final class LibraryStatsDialog extends BaseAdapter implements AdapterView.OnItemSelectedListener {
+    interface Reviewer { void review(LibraryStore.Entry entry); }
+
+    private final List<LibraryStore.Entry> entries;
+    private final Reviewer reviewer;
     private final DroidFish board;
     private final LibraryStats stats;
     private final View header;
@@ -37,7 +43,10 @@ final class LibraryStatsDialog extends BaseAdapter implements AdapterView.OnItem
         }
     }
 
-    LibraryStatsDialog(DroidFish board, LibraryStats stats) {
+    LibraryStatsDialog(DroidFish board, LibraryStats stats,
+                       List<LibraryStore.Entry> entries, Reviewer reviewer) {
+        this.entries = entries;
+        this.reviewer = reviewer;
         this.board = board;
         this.stats = stats;
         percent.setMaximumFractionDigits(1);
@@ -48,6 +57,7 @@ final class LibraryStatsDialog extends BaseAdapter implements AdapterView.OnItem
 
     void show() {
         ListView list = new ListView(board);
+        list.setItemsCanFocus(true);
         list.addHeaderView(header, null, false);
         list.setAdapter(this);
         TextView scope = header.findViewById(R.id.stats_scope);
@@ -56,23 +66,24 @@ final class LibraryStatsDialog extends BaseAdapter implements AdapterView.OnItem
         List<String> names = new ArrayList<>();
         names.add(board.getString(R.string.stats_all));
         names.addAll(stats.players.keySet());
-        choices(player, names);
+        choices(player, names, this);
         player.setEnabled(!stats.players.isEmpty());
         List<String> groups = new ArrayList<>();
         groups.add(board.getString(R.string.stats_openings));
         groups.add(board.getString(R.string.stats_opponents));
         groups.add(board.getString(R.string.stats_colors));
-        choices(breakdown, groups);
+        choices(breakdown, groups, this);
         refresh();
         new AlertDialog.Builder(board).setTitle(R.string.stats_title).setView(list)
                 .setPositiveButton(android.R.string.ok, null).show();
     }
 
-    private void choices(Spinner spinner, List<String> values) {
+    private void choices(Spinner spinner, List<String> values,
+                         AdapterView.OnItemSelectedListener listener) {
         ArrayAdapter<String> adapter = new ArrayAdapter<>(board, android.R.layout.simple_spinner_item, values);
         adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
         spinner.setAdapter(adapter);
-        spinner.setOnItemSelectedListener(this);
+        spinner.setOnItemSelectedListener(listener);
     }
 
     @Override public void onItemSelected(AdapterView<?> parent, View view, int pos, long id) { refresh(); }
@@ -126,22 +137,83 @@ final class LibraryStatsDialog extends BaseAdapter implements AdapterView.OnItem
         name.setText(row.title);
         LibraryStats.Record r = row.record;
         TextView total = view.findViewById(R.id.stats_total);
-        total.setText(board.getString(R.string.stats_total, r.completed(), r.unfinished));
+        total.setText(board.getString(R.string.stats_total, r.completed(), r.count(Outcome.UNFINISHED)));
+        link(view.findViewById(R.id.stats_group), row, Outcome.ALL);
         LinearLayout bar = view.findViewById(R.id.stats_bar);
         bar.setVisibility(r.completed() == 0 ? View.GONE : View.VISIBLE);
-        outcome(view, R.id.stats_first, personal ? R.string.stats_wins : R.string.stats_first,
-                bar.getChildAt(0), r.wins, r.completed());
-        outcome(view, R.id.stats_draws, R.string.stats_draws, bar.getChildAt(1), r.draws, r.completed());
-        outcome(view, R.id.stats_last, personal ? R.string.stats_losses : R.string.stats_last,
-                bar.getChildAt(2), r.losses, r.completed());
+        outcome(view, R.id.stats_first, bar.getChildAt(0), row, Outcome.WIN);
+        outcome(view, R.id.stats_draws, bar.getChildAt(1), row, Outcome.DRAW);
+        outcome(view, R.id.stats_last, bar.getChildAt(2), row, Outcome.LOSS);
     }
 
-    private void outcome(View view, int id, int label, View segment, int count, int finished) {
+    private int label(Outcome outcome) {
+        switch (outcome) {
+        case ALL: return R.string.stats_results;
+        case WIN: return personal ? R.string.stats_wins : R.string.stats_first;
+        case DRAW: return R.string.stats_draws;
+        case LOSS: return personal ? R.string.stats_losses : R.string.stats_last;
+        default: return R.string.stats_unfinished;
+        }
+    }
+
+    private void outcome(View view, int id, View segment, Row row, Outcome outcome) {
+        int count = row.record.count(outcome);
+        int finished = row.record.completed();
         LinearLayout.LayoutParams params = (LinearLayout.LayoutParams) segment.getLayoutParams();
         params.weight = count;
         segment.setLayoutParams(params);
         TextView value = view.findViewById(id);
-        value.setText(board.getString(R.string.stats_value, board.getString(label), count,
+        value.setText(board.getString(R.string.stats_value, board.getString(label(outcome)), count,
                 finished == 0 ? "—" : percent.format((double) count / finished)));
+        link(value, row, outcome);
+    }
+
+    private void link(View view, Row row, Outcome outcome) {
+        boolean active = row.record.count(outcome) > 0;
+        view.setOnClickListener(active ? v -> games(row, outcome) : null);
+        view.setClickable(active);
+        view.setFocusable(active);
+        view.setEnabled(active);
+    }
+
+    private void games(Row row, Outcome selected) {
+        ListView list = new ListView(board);
+        View controls = board.getLayoutInflater().inflate(R.layout.library_stats_games, list, false);
+        TextView context = controls.findViewById(R.id.stats_context);
+        String scope = player.getSelectedItem().toString();
+        context.setText(row.title == null ? scope : scope + " · " + row.title);
+        list.addHeaderView(controls, null, false);
+        list.setItemsCanFocus(true);
+        ArrayAdapter<LibraryStore.Entry> matches = new ArrayAdapter<>(board, android.R.layout.simple_list_item_1);
+        list.setAdapter(matches);
+        list.setOnItemClickListener((parent, view, position, id) -> {
+            LibraryStore.Entry entry = (LibraryStore.Entry) parent.getItemAtPosition(position);
+            if (entry != null) reviewer.review(entry);
+        });
+
+        Spinner filter = controls.findViewById(R.id.stats_outcome);
+        List<Outcome> outcomes = new ArrayList<>();
+        List<String> labels = new ArrayList<>();
+        for (Outcome outcome : Outcome.values()) {
+            int count = row.record.count(outcome);
+            if (count == 0) continue;
+            outcomes.add(outcome);
+            labels.add(board.getString(R.string.stats_count, board.getString(label(outcome)), count));
+        }
+        choices(filter, labels, new AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(AdapterView<?> parent, View view, int pos, long id) {
+                List<LibraryStore.Entry> games = new ArrayList<>();
+                for (int index : row.record.positions(outcomes.get(pos))) games.add(entries.get(index));
+                matches.setNotifyOnChange(false);
+                matches.clear();
+                matches.addAll(games);
+                matches.notifyDataSetChanged();
+                list.setSelection(0);
+            }
+            @Override public void onNothingSelected(AdapterView<?> parent) { }
+        });
+        filter.setSelection(outcomes.indexOf(selected));
+        new AlertDialog.Builder(board).setTitle(R.string.stats_games).setView(list)
+                .setPositiveButton(android.R.string.ok, null).show();
     }
 }

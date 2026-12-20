@@ -2,15 +2,18 @@ package org.petero.droidfish;
 
 import org.junit.Test;
 
+import java.util.Arrays;
+
 import static org.junit.Assert.*;
+import static org.petero.droidfish.LibraryStats.Outcome.*;
 
 public class LibraryStatsModelTest {
     private static void check(LibraryStats.Record r, int wins, int draws, int losses, int unfinished) {
-        assertEquals(wins, r.wins);
-        assertEquals(draws, r.draws);
-        assertEquals(losses, r.losses);
+        assertEquals(wins, r.count(WIN));
+        assertEquals(draws, r.count(DRAW));
+        assertEquals(losses, r.count(LOSS));
         assertEquals(wins + draws + losses, r.completed());
-        assertEquals(unfinished, r.unfinished);
+        assertEquals(unfinished, r.count(UNFINISHED));
         assertEquals(r.completed() + unfinished, r.total());
     }
 
@@ -29,6 +32,26 @@ public class LibraryStatsModelTest {
         check(mae.openings.get("b20"), 2, 0, 0, 0);
         check(mae.openings.get(""), 0, 0, 0, 1);
         check(stats.players.get("Leo").opponents.get("Mae"), 0, 1, 2, 1);
+    }
+
+    @Test public void keepExactPositionsAcrossResultsGroupsAndBothSides() {
+        LibraryStats stats = new LibraryStats();
+        stats.add("Mae", "Leo", "B20", "1-0");
+        stats.add("Mae", "mae", "B20", "1-0");
+        stats.add("Leo", "Mae", "b20", "0-1");
+        stats.add("Mae", "?", "", "1/2-1/2");
+        stats.add("Leo", "Mae", "", "*");
+        LibraryStats.Summary mae = stats.players.get("Mae");
+        assertEquals(Arrays.asList(0, 1, 2), stats.all.openings.get("B20").positions(ALL));
+        assertEquals(Arrays.asList(0, 1), stats.all.overall.positions(WIN));
+        assertEquals(Arrays.asList(0, 2, 3, 4), mae.overall.positions(ALL));
+        assertEquals(Arrays.asList(0, 2), mae.openings.get("B20").positions(WIN));
+        assertEquals(Arrays.asList(2), mae.black.positions(WIN));
+        assertEquals(Arrays.asList(0, 3), mae.white.positions(ALL));
+        assertEquals(Arrays.asList(3), mae.opponents.get("").positions(DRAW));
+        assertEquals(Arrays.asList(4), mae.opponents.get("Leo").positions(UNFINISHED));
+        assertEquals(Arrays.asList(0, 2), stats.players.get("Leo").overall.positions(LOSS));
+        assertTrue(mae.overall.positions(LOSS).isEmpty());
     }
 
     @Test public void missingNamesDoNotBecomeOnePlayerOrInventResults() {

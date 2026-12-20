@@ -65,6 +65,10 @@ final class GameLibrary {
     interface Work { Runnable run(LibraryStore store) throws IOException; }
 
     private void submit(int error, Work work) {
+        submit(error, null, work);
+    }
+
+    private void submit(int error, AlertDialog loading, Work work) {
         worker.execute(() -> {
             Runnable done;
             try (LibraryStore store = new LibraryStore(board.getApplicationContext(), file)) {
@@ -85,7 +89,12 @@ final class GameLibrary {
             }
             Runnable action = done;
             board.runOnUiThread(() -> {
-                if (!board.isDestroyed() && !board.isFinishing()) action.run();
+                if (board.isDestroyed() || board.isFinishing()) return;
+                if (loading != null) {
+                    if (!loading.isShowing()) return;
+                    loading.dismiss();
+                }
+                action.run();
             });
         });
     }
@@ -282,28 +291,32 @@ final class GameLibrary {
     }
 
     private void statistics(ArrayAdapter<LibraryStore.Entry> items) {
-        // Snapshot only the visible IDs. The underlying library dialog retains its filters.
-        long[] ids = new long[items.getCount()];
-        for (int i = 0; i < ids.length; i++) ids[i] = items.getItem(i).id;
+        // Keep the filtered order and lightweight labels, never a collection of PGNs.
+        ArrayList<LibraryStore.Entry> entries = new ArrayList<>(items.getCount());
+        for (int i = 0; i < items.getCount(); i++) entries.add(items.getItem(i));
         AtomicBoolean canceled = new AtomicBoolean();
         AlertDialog loading = new AlertDialog.Builder(board).setTitle(R.string.stats_title)
                 .setMessage(R.string.stats_loading)
                 .setNegativeButton(R.string.cancel, (d, i) -> canceled.set(true))
                 .setOnCancelListener(d -> canceled.set(true)).show();
-        submit(R.string.stats_error, store -> {
+        submit(R.string.stats_error, loading, store -> {
             LibraryStats report = new LibraryStats();
-            try {
-                for (long id : ids) {
-                    if (canceled.get()) return () -> {};
-                    LibraryPgn game = new LibraryPgn(store.read(id));
-                    report.add(game.white(), game.black(), game.openingGroup(), game.result());
-                }
-            } finally {
-                board.runOnUiThread(loading::dismiss);
+            for (LibraryStore.Entry entry : entries) {
+                if (canceled.get()) return () -> {};
+                LibraryPgn game = new LibraryPgn(store.read(entry.id));
+                report.add(game.white(), game.black(), game.openingGroup(), game.result());
             }
-            return () -> {
-                if (!canceled.get()) new LibraryStatsDialog(board, report).show();
-            };
+            return () -> new LibraryStatsDialog(board, report, entries, this::review).show();
+        });
+    }
+
+    private void review(LibraryStore.Entry entry) {
+        AlertDialog loading = new AlertDialog.Builder(board).setMessage(R.string.stats_reading)
+                .setNegativeButton(R.string.cancel, null).show();
+        submit(R.string.stats_missing, loading, store -> {
+            String pgn = store.read(entry.id);
+            return () -> new AlertDialog.Builder(board).setTitle(R.string.stats_review)
+                    .setMessage(pgn).setPositiveButton(android.R.string.ok, null).show();
         });
     }
 
