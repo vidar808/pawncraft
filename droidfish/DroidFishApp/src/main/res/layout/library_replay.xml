@@ -5,22 +5,25 @@
         android:layout_height="0dp" android:layout_weight="1" />
     <LinearLayout android:layout_width="match_parent" android:layout_height="0dp"
         android:layout_weight="1" android:orientation="vertical">
-        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:orientation="horizontal" android:gravity="center_vertical">
+        <org.petero.droidfish.ReplayHeader android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:gravity="center_vertical">
             <TextView android:id="@+id/replay_heading" android:accessibilityLiveRegion="polite"
-                android:layout_width="0dp" android:layout_height="wrap_content"
-                android:layout_weight="1" android:paddingStart="12dp" android:paddingEnd="4dp"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:paddingStart="12dp" android:paddingEnd="4dp"
                 android:textAppearance="?android:attr/textAppearanceMedium" android:textStyle="bold"
                 android:text="@string/replay_title" />
-            <Button android:id="@+id/replay_notes" style="?android:attr/borderlessButtonStyle"
-                android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:minHeight="48dp" android:textAllCaps="false" />
-            <ImageButton android:id="@+id/replay_flip" style="@style/PlayControl"
-                android:src="@drawable/play_flip" android:contentDescription="@string/flip_board" />
-            <Button android:id="@+id/replay_done" style="?android:attr/borderlessButtonStyle"
-                android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:minHeight="48dp" android:text="@string/replay_done" />
-        </LinearLayout>
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:orientation="horizontal" android:gravity="end|center_vertical">
+                <Button android:id="@+id/replay_notes" style="?android:attr/borderlessButtonStyle"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:minHeight="48dp" android:textAllCaps="false" />
+                <ImageButton android:id="@+id/replay_flip" style="@style/PlayControl"
+                    android:src="@drawable/play_flip" android:contentDescription="@string/flip_board" />
+                <Button android:id="@+id/replay_done" style="?android:attr/borderlessButtonStyle"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:minWidth="48dp" android:minHeight="48dp" android:text="@string/replay_done" />
+            </LinearLayout>
+        </org.petero.droidfish.ReplayHeader>
         <ListView android:id="@+id/replay_history" android:layout_width="match_parent"
             android:layout_height="0dp" android:layout_weight="1" android:choiceMode="singleChoice"
             android:fastScrollEnabled="true" android:drawSelectorOnTop="true" />

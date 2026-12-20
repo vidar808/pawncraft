@@ -278,6 +278,8 @@ public class LibraryStatsTest extends BoardTestFixture {
         onView(withId(R.id.replay_history)).inRoot(isDialog()).check((view, error) -> {
             if (error != null) throw error;
             ListView list = (ListView) view;
+            assertTrue("Replay must leave room for a move",
+                    list.getHeight() >= Math.round(48 * list.getResources().getDisplayMetrics().density));
             assertEquals(count, list.getCount());
             assertEquals(index, list.getCheckedItemPosition());
             int child = index - list.getFirstVisiblePosition();
@@ -306,6 +308,7 @@ public class LibraryStatsTest extends BoardTestFixture {
         selectedMove(5, 7);
         onView(withId(R.id.replay_heading)).inRoot(isDialog()).check((view, error) -> {
             if (error != null) throw error;
+            assertEquals(1, ((android.widget.TextView) view).getLineCount());
             assertEquals(android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE, view.getAccessibilityLiveRegion());
             assertEquals("Replay · 2. Bc4!? · Variation 1.1 · Comment · End of variation",
                     view.getContentDescription());
