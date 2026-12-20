@@ -24,6 +24,14 @@ def adb(*args, timeout=30, binary=False):
 
 
 def install():
+    # A completed boot can still leave a system ANR dialog above every app.
+    # Check the focused window only. Never dismiss it or log the full dump.
+    windows = adb("shell", "dumpsys", "window")
+    assert windows.returncode == 0, "Cannot inspect emulator window focus"
+    for line in windows.stdout.splitlines():
+        if line.strip().startswith("mCurrentFocus=") and "Application Not Responding:" in line:
+            raise AssertionError("Emulator window reports an app is not responding. "
+                                 "Preserve diagnostics and check the disposable emulator.")
     paths = [ROOT / "droidfish/DroidFishApp/build/outputs/apk/debug/DroidFishApp-debug.apk",
              ROOT / "droidfish/DroidFishApp/build/outputs/apk/androidTest/debug/DroidFishApp-debug-androidTest.apk"]
     api = int(adb("shell", "getprop", "ro.build.version.sdk").stdout.strip() or 0)

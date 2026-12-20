@@ -55,6 +55,22 @@ def test_install_uses_supported_storage_permissions(tmp_path, monkeypatch, api, 
     assert (storage in calls) == manage
 
 
+def test_install_refuses_focused_system_error_before_changing_device(monkeypatch):
+    def adb(*args, **kwargs):
+        assert args == ("shell", "dumpsys", "window")
+        return result("  mCurrentFocus=Window{58ac2a2 u0 Application Not Responding: com.android.systemui}\n")
+
+    monkeypatch.setattr(support, "adb", adb)
+    with pytest.raises(AssertionError, match="not responding"):
+        support.install()
+
+
+def test_library_backup_has_its_own_device_deadline():
+    assert set(ui.GROUPS["library"]) == {"GameLibraryTest"}
+    assert set(ui.GROUPS["backup"]) == {"LibraryBackupTest"}
+    assert ui.GROUP_TIMEOUT == 120
+
+
 @pytest.fixture
 def device(tmp_path, monkeypatch):
     apk = tmp_path / "app.apk"

@@ -31,6 +31,8 @@ GROUPS = {
             "byteLimitAndHeaderlessGameSurviveReopen", "failedCheckpointRefusesLibraryOpen",
             "rejectBadBatchAndOverflowWithoutEviction", "importAndExportSelectedGameThroughDocuments",
         ],
+    },
+    "backup": {
         "LibraryBackupTest": [
             "mergeKeepsExistingGamesAndBothSetsOfFavorites", "invalidOrInterruptedBackupRollsBackGamesAndStars",
             "fullLibraryRoundTripAndCapacityRollback", "filteredBackupAndConfirmedRestoreThroughDocuments",
