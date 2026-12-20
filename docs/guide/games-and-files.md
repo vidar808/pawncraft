@@ -36,7 +36,11 @@ Choose a game to read its saved PGN, including comments and variations. Use **Ba
 
 Choose **Replay** in the PGN window to open a separate board at the saved starting position. **Next** shows the move you’re about to play. At a fork, tap **Choose move** and select the main line or a variation. The board highlights the destination and shows the move’s annotations below it or alongside it. Scroll longer comments to read them in full.
 
-Use the left arrow to step back one move and try another line. **Start** returns to the initial position. The flip button affects only the replay board. **Done** or **Back** takes you back to the saved PGN.
+Scroll the move list to browse without moving the pieces. Tap a row to jump to the position after that move. The current row is highlighted and expands to show the turn or result and any comment. Indented rows belong to variations. **Variation 1.1** means the first alternative inside Variation 1.
+
+**Notes** lists moves with comments or annotation symbols such as **!** or **?**. Choose one to jump straight to it. The button appears only when the game has annotations.
+
+Use the left arrow to step back one move along the selected line and try another continuation. **Start** returns to the initial position. The flip button affects only the replay board. **Done** or **Back** takes you back to the saved PGN.
 
 Names come from the White and Black PGN headers. Capitalization and surrounding spaces are ignored. Missing names and names longer than 256 characters appear as unknown opponents. Games with the same name on both sides remain in the overview and are excluded from that player’s results.
 

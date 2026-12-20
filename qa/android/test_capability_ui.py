@@ -63,9 +63,13 @@ GROUPS = {
         "drillIntoOverviewOpeningAndBlackWins",
         "reviewAnnotatedGameAndReturnThroughOpponentAndColor",
         "unavailableGameLeavesReportAndBoardIntact",
+        "cancelWhileQueuedKeepsLibraryOpen",
+    ]},
+    "replay": {"LibraryStatsTest": [
         "replayBranchesCommentsAndReturnToFilteredReport",
         "replayNoMovesAndBlackToMoveFromCustomStart",
-        "cancelWhileQueuedKeepsLibraryOpen",
+        "jumpThroughNotesAndNestedAlternatives",
+        "scrollWithoutMovingThenJumpToLateGameAndBack",
     ]},
     "checkpoints": {"GameHistoryTest": [
         "newGameRestoreCancelAndReturnToOutgoingBoard", "annotationAndDeletedBranchCanBeRecovered",

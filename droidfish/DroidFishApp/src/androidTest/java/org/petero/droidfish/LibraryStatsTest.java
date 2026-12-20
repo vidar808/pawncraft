@@ -13,6 +13,7 @@ import java.io.File;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
+import static androidx.test.espresso.Espresso.onData;
 import static androidx.test.espresso.Espresso.onView;
 import static androidx.test.espresso.Espresso.pressBack;
 import static androidx.test.espresso.action.ViewActions.click;
@@ -21,6 +22,7 @@ import static androidx.test.espresso.assertion.ViewAssertions.matches;
 import static androidx.test.espresso.matcher.RootMatchers.isDialog;
 import static androidx.test.espresso.matcher.ViewMatchers.*;
 import static org.hamcrest.Matchers.allOf;
+import static org.hamcrest.Matchers.anything;
 import static org.hamcrest.Matchers.not;
 import static org.junit.Assert.*;
 
@@ -258,6 +260,107 @@ public class LibraryStatsTest extends BoardTestFixture {
         });
     }
 
+    private void replayGame(String pgn) throws Exception {
+        String label;
+        try (LibraryStore db = store()) {
+            db.add(pgn);
+            label = db.index().entries.get(0).toString();
+        }
+        show();
+        tap(R.id.library_stats);
+        tapOverall(R.id.stats_total);
+        games("All results (1)", 1);
+        onView(withText(label)).inRoot(isDialog()).perform(click());
+        openReplay();
+    }
+
+    private void selectedMove(int index, int count) {
+        onView(withId(R.id.replay_history)).inRoot(isDialog()).check((view, error) -> {
+            if (error != null) throw error;
+            ListView list = (ListView) view;
+            assertEquals(count, list.getCount());
+            assertEquals(index, list.getCheckedItemPosition());
+            int child = index - list.getFirstVisiblePosition();
+            assertTrue(child >= 0 && child < list.getChildCount());
+            assertTrue(list.getChildAt(child).isActivated());
+        });
+    }
+
+    private void jumpTo(int index) {
+        onData(anything()).inAdapterView(withId(R.id.replay_history)).atPosition(index)
+                .inRoot(isDialog()).perform(click());
+    }
+
+    @Test public void jumpThroughNotesAndNestedAlternatives() throws Exception {
+        String original = activity.ctrl.libraryPgn();
+        String game = "1. e4 $1 c5 (1... e5 {Open game} 2. Nf3 (2. Bc4 $5 {Attack})) "
+                + "2. Nf3 {Main line} 1/2-1/2\n";
+        replayGame(game);
+        selectedMove(0, 7);
+        visible("Notes (4)");
+        tap(R.id.replay_notes);
+        visible("Annotated moves");
+        pressBack();
+        selectedMove(0, 7);
+        choose(R.id.replay_notes, "2. Bc4!? · Variation 1.1 · Comment");
+        selectedMove(5, 7);
+        onView(withId(R.id.replay_heading)).inRoot(isDialog()).check((view, error) -> {
+            if (error != null) throw error;
+            assertEquals(android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE, view.getAccessibilityLiveRegion());
+            assertEquals("Replay · 2. Bc4!? · Variation 1.1 · Comment · End of variation",
+                    view.getContentDescription());
+        });
+        visible("Attack");
+        visible("End of variation");
+        checkBoard("c4", Piece.WBISHOP, false);
+        tap(R.id.replay_previous);
+        selectedMove(3, 7);
+        visible("Open game");
+        jumpTo(6);
+        selectedMove(6, 7);
+        visible("Main line");
+        visible("Result · 1/2-1/2");
+        checkBoard("c5", Piece.BPAWN, false);
+        jumpTo(4);
+        selectedMove(4, 7);
+        checkBoard("e5", Piece.BPAWN, false);
+        tap(R.id.replay_start);
+        selectedMove(0, 7);
+        tap(R.id.replay_done);
+        visible(game);
+        assertEquals(original, activity.ctrl.libraryPgn());
+        try (LibraryStore db = store()) { assertEquals(game, db.read(1)); }
+    }
+
+    @Test public void scrollWithoutMovingThenJumpToLateGameAndBack() throws Exception {
+        StringBuilder line = new StringBuilder();
+        for (int i = 0; i < 20; i++) line.append("Nf3 Nf6 Ng1 Ng8 ");
+        replayGame(line + "e4 {Late note} *");
+        selectedMove(0, 82);
+        onData(anything()).inAdapterView(withId(R.id.replay_history)).atPosition(81)
+                .inRoot(isDialog()).check(matches(isDisplayed()));
+        checkBoard("e2", Piece.WPAWN, false);
+        onView(withId(R.id.replay_previous)).inRoot(isDialog()).check(matches(not(isEnabled())));
+        jumpTo(81);
+        selectedMove(81, 82);
+        visible("41. e4");
+        visible("Late note");
+        checkBoard("e4", Piece.WPAWN, false);
+        tap(R.id.replay_previous);
+        selectedMove(80, 82);
+        visible("40... Ng8");
+        jumpTo(1);
+        selectedMove(1, 82);
+        checkBoard("f3", Piece.WKNIGHT, false);
+        choose(R.id.replay_notes, "41. e4 · Comment");
+        selectedMove(81, 82);
+        visible("Late note");
+        tap(R.id.replay_start);
+        selectedMove(0, 82);
+        visible("Starting position");
+        tap(R.id.replay_done);
+    }
+
     @Test public void replayBranchesCommentsAndReturnToFilteredReport() throws Exception {
         String original = activity.ctrl.libraryPgn();
         String game = A.replace("e4 c5", "e4 $1 {Center} c5 (1... e5 {Open game} 2. Nf3)");
@@ -349,6 +452,7 @@ public class LibraryStatsTest extends BoardTestFixture {
         openReplay();
         checkBoard("h8", Piece.BKING, false);
         tap(R.id.replay_next);
+        selectedMove(1, 2);
         visible("37... Kg7");
         checkBoard("g7", Piece.BKING, false);
         tap(R.id.replay_previous);
@@ -357,6 +461,7 @@ public class LibraryStatsTest extends BoardTestFixture {
         pressBack();
         onView(withText(second)).inRoot(isDialog()).perform(click());
         openReplay();
+        selectedMove(0, 1);
         visible("Unfinished game");
         onView(withId(R.id.replay_next)).inRoot(isDialog()).check(matches(not(isEnabled())));
         tap(R.id.replay_done);
