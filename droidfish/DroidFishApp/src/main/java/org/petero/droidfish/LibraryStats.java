@@ -75,7 +75,6 @@ final class LibraryStats {
         // Bound retained metadata without merging players who share a truncated prefix.
         return normalized.codePointCount(0, normalized.length()) <= 256 ? normalized : "";
     }
-    }
 
     void add(String white, String black, String opening, String result) {
         white = name(white);
