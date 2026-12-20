@@ -30,12 +30,9 @@ import java.util.concurrent.TimeUnit;
 
 import static androidx.test.espresso.Espresso.onView;
 import static androidx.test.espresso.action.ViewActions.click;
-import static androidx.test.espresso.assertion.ViewAssertions.matches;
 import static androidx.test.espresso.matcher.ViewMatchers.isCompletelyDisplayed;
 import static androidx.test.espresso.matcher.ViewMatchers.isDisplayed;
-import static androidx.test.espresso.matcher.ViewMatchers.isEnabled;
 import static androidx.test.espresso.matcher.ViewMatchers.withText;
-import static org.hamcrest.Matchers.allOf;
 import static org.junit.Assert.*;
 
 /** Use the same controller, preference format and cache as the play screen. */
@@ -248,11 +245,22 @@ public class GameRecoveryTest extends BoardTestFixture {
     }
 
     private void awaitSaveWarning(int message) {
-        // During the slide-in the text can be attached while Retry is still
-        // off screen. Wait for the target before sending a single click.
-        TestWindows.retry(() -> onView(allOf(withText(R.string.retry_game_save), isCompletelyDisplayed()))
-                .check(matches(isEnabled())));
-        onView(withText(message)).check(matches(isDisplayed()));
+        // Both messages have a Retry. Wait for this warning and its full
+        // click target together, without clicking during the slide-in.
+        long deadline = SystemClock.uptimeMillis() + 5000;
+        boolean[] ready = new boolean[1];
+        do {
+            main(() -> {
+                View text = activity.findViewById(com.google.android.material.R.id.snackbar_text);
+                View action = activity.findViewById(com.google.android.material.R.id.snackbar_action);
+                ready[0] = text != null && action != null && withText(message).matches(text)
+                        && isDisplayed().matches(text) && action.isEnabled()
+                        && isCompletelyDisplayed().matches(action);
+            });
+            if (ready[0]) return;
+            SystemClock.sleep(50);
+        } while (SystemClock.uptimeMillis() < deadline);
+        fail("Save warning or Retry did not become visible: " + activity.getString(message));
     }
 
     @Test public void warningOffersRetryOnTheLiveBoard() throws Exception {
