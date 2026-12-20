@@ -133,13 +133,26 @@ public class BoardNavigationTest extends BoardTestFixture {
         });
     }
 
+    private void focusMenuTrigger(View trigger) {
+        // On older Android versions setInTouchMode(false) can leave the
+        // window in touch mode. A navigation key updates the view hierarchy.
+        boolean[] touch = new boolean[1];
+        main(() -> touch[0] = trigger.isInTouchMode());
+        if (touch[0]) key(KeyEvent.KEYCODE_TAB);
+        await("Menu trigger should be ready for keyboard focus", () ->
+                trigger.hasWindowFocus() && !trigger.isInTouchMode());
+        main(() -> {
+            assertTrue(trigger.requestFocus());
+            assertTrue(trigger.hasFocus());
+        });
+    }
+
     @Test public void switchingFromGameActionsToMenuReturnsToBlackClock() {
-        instrumentation.setInTouchMode(false);
         DrawerLayout menus = activity.findViewById(R.id.drawer_layout);
         ListView left = activity.findViewById(R.id.left_drawer);
         ListView right = activity.findViewById(R.id.right_drawer);
         View black = activity.findViewById(R.id.black_clock);
-        main(() -> assertTrue(black.requestFocus()));
+        focusMenuTrigger(black);
         key(KeyEvent.KEYCODE_ENTER);
         await("Game actions should be active", () -> menus.isDrawerOpen(right) && right.hasFocus());
         main(() -> assertEquals(activity.getString(R.string.edit_game), right.getSelectedItem().toString()));
@@ -175,7 +188,6 @@ public class BoardNavigationTest extends BoardTestFixture {
     }
 
     private void checkDrawer(Activity screen, int triggerId, int side, int title) {
-        instrumentation.setInTouchMode(false);
         DrawerLayout drawer = screen.findViewById(R.id.drawer_layout);
         View trigger = screen.findViewById(triggerId);
         View list = screen.findViewById(side == Gravity.LEFT ? R.id.left_drawer : R.id.right_drawer);
@@ -185,8 +197,8 @@ public class BoardNavigationTest extends BoardTestFixture {
             assertTrue(node.getContentDescription().toString().contains(screen.getString(title)));
             assertFalse(node.isSelected());
             node.recycle();
-            assertTrue(trigger.requestFocus());
         });
+        focusMenuTrigger(trigger);
         key(KeyEvent.KEYCODE_ENTER);
         await("Drawer should own keyboard focus", () -> drawer.isDrawerOpen(side) && list.hasFocus());
         key(KeyEvent.KEYCODE_BACK);
