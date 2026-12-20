@@ -107,6 +107,11 @@ public class DroidChessController {
         latestThinkingInfo = null;
     }
 
+    private void replaceGame(Game replacement) {
+        game = replacement;
+        gui.gameReplaced();
+    }
+
     /** Start a new game. */
     public final synchronized void newGame(GameMode gameMode, TimeControlData tcData) {
         checkpoint(Game.Change.NEW_GAME);
@@ -122,7 +127,7 @@ public class DroidChessController {
         computerPlayer.queueStartEngine(searchId, engine);
         searchId++;
         Game oldGame = game;
-        game = new Game(gameTextListener, tcData);
+        replaceGame(new Game(gameTextListener, tcData));
         computerPlayer.uciNewGame();
         setPlayerNames(game);
         updateGameMode();
@@ -449,7 +454,7 @@ public class DroidChessController {
     public final synchronized boolean fromByteArray(byte[] data, int version) {
         Game restored = decodeGame(data, version);
         if (restored == null) return false;
-        game = restored;
+        replaceGame(restored);
         updateGameMode();
         return true;
     }
@@ -465,7 +470,7 @@ public class DroidChessController {
         Game restored = decodeGame(data, Game.STATE_VERSION);
         if (restored == null) return false;
         abortSearch();
-        game = restored;
+        replaceGame(restored);
         gameTextListener.clear();
         gameMode = new GameMode(GameMode.EDIT_GAME);
         computerPlayer.uciNewGame();
@@ -536,7 +541,7 @@ public class DroidChessController {
         checkpoint(Game.Change.REPLACE);
         searchId++;
         Game oldGame = game;
-        game = newGame;
+        replaceGame(newGame);
         gameTextListener.clear();
         updateGameMode();
         abortSearch();

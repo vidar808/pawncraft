@@ -208,6 +208,7 @@ public class DroidFish extends AppCompatActivity
     private GameStateStore gameState;
     GameHistory history;
     GameLibrary library;
+    private GameSaveQueue saves;
     private boolean restoredBackup;
     private Snackbar saveWarning;
     private final GameSaveQueue.Listener saveListener = this::showSaveStatus;
@@ -611,6 +612,9 @@ public class DroidFish extends AppCompatActivity
         // Do not charge the human player for rebuilding a hidden Activity.
         ctrl.setGuiPaused(true);
         restoredBackup = gameState.restore(savedInstanceState, ctrl);
+        // The temporary game and task restore above are part of startup.
+        saves = gameViewModel.saves;
+        if (!gameState.restoredTask()) saves.gameReplaced();
         ctrl.startGame();
         library = new GameLibrary(this, savedInstanceState);
         history = new GameHistory(this, new File(getNoBackupFilesDir(), "game-history"));
@@ -879,6 +883,7 @@ public class DroidFish extends AppCompatActivity
         updateThinkingInfo();
         ctrl.updateRemainingTime();
         ctrl.updateMaterialDiffList();
+        if (saveWarning != null) saves.resume(saveListener, false);
     }
 
     /** Return true if the current orientation is landscape. */
@@ -1055,39 +1060,56 @@ public class DroidFish extends AppCompatActivity
             }
         }
         super.onResume();
-        GameSaveQueue.resume(saveListener, restoredBackup);
+        saves.resume(saveListener, restoredBackup);
         restoredBackup = false;
     }
 
-    private void showSaveStatus(GameStateStore.Result result) {
+    @Override
+    public void gameReplaced() {
+        if (saves == null) return; // Initial construction and task restore.
+        restoredBackup = false;
+        gameState.gameReplaced();
+        saves.gameReplaced();
+    }
+
+    private void dismissSaveWarning() {
         if (saveWarning != null) {
             saveWarning.dismiss();
             saveWarning = null;
         }
+    }
+
+    private void showSaveStatus(GameStateStore.Result result) {
+        dismissSaveWarning();
         if (result == GameStateStore.Result.SAVED) return;
         int message = result == GameStateStore.Result.BACKUP
                 ? R.string.game_recovery_copy : R.string.game_recovery_failed;
         saveWarning = Snackbar.make(findViewById(R.id.main), message, Snackbar.LENGTH_INDEFINITE);
         ((TextView)saveWarning.getView().findViewById(com.google.android.material.R.id.snackbar_text))
                 .setMaxLines(5);
-        saveWarning.setAction(R.string.retry_game_save,
-                v -> GameSaveQueue.save(gameState, ctrl.toByteArray())).show();
+        Snackbar warning = saveWarning;
+        warning.setAction(R.string.retry_game_save, v -> {
+            // A click can arrive after a replacement or a layout rebuild.
+            // Include any edits made since the failure in this same game.
+            if (saveWarning == warning) saves.save(gameState, ctrl.toByteArray());
+        }).show();
     }
 
     @Override
     protected void onStop() {
-        GameSaveQueue.stopping();
+        saves.stopping();
         super.onStop();
     }
 
     @Override
     protected void onPause() {
-        GameSaveQueue.pause(saveListener);
+        saves.pause(saveListener);
+        dismissSaveWarning();
         cancelPendingFocus();
         if (ctrl != null) {
             setAutoMode(AutoMode.OFF);
             ctrl.setGuiPaused(true);
-            GameSaveQueue.save(gameState, ctrl.toByteArray());
+            saves.save(gameState, ctrl.toByteArray());
         }
         cpuUsageWarning.onHidden();
         super.onPause();
@@ -4031,7 +4053,7 @@ public class DroidFish extends AppCompatActivity
         settings.edit().putInt("currFT", FT_NONE).apply();
         setBoardFlip(true);
         updateEngineTitle(ctrl.eloData().getEloToUse());
-        GameSaveQueue.save(gameState, ctrl.toByteArray());
+        saves.save(gameState, ctrl.toByteArray());
     }
 
     @Override
@@ -4169,7 +4191,7 @@ public class DroidFish extends AppCompatActivity
         // The engine can finish while the app is in the background, after
         // Android has already taken its snapshot of the previous turn.
         if (computerMove && ctrl.isGuiPaused() && !isFinishing() && !isDestroyed())
-            GameSaveQueue.save(gameState, ctrl.toByteArray());
+            saves.save(gameState, ctrl.toByteArray());
         cb.announceMove(pos, move);
         if (moveAnnounceType.startsWith("speech_")) {
             speech.say(pos, move, moveSoundEnabled && computerMove);

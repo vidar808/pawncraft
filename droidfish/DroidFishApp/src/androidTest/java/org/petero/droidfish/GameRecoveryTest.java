@@ -80,9 +80,16 @@ public class GameRecoveryTest extends BoardTestFixture {
             move("e7e5");
             String afterBlack = activity.ctrl.getFEN();
             original.persist(activity.ctrl.toByteArray(), original.instance());
-            store().restore(otherTask, activity.ctrl);
+            GameStateStore returning = store();
+            returning.restore(otherTask, activity.ctrl);
+            assertTrue(returning.restoredTask());
             assertEquals(afterWhite, activity.ctrl.getFEN());
-            store().restore(paused, activity.ctrl);
+            returning.restore(paused, activity.ctrl);
+            assertTrue(returning.restoredTask());
+            assertEquals(afterBlack, activity.ctrl.getFEN());
+            otherTask.remove("gameStateT");
+            returning.restore(otherTask, activity.ctrl);
+            assertFalse(returning.restoredTask());
             assertEquals(afterBlack, activity.ctrl.getFEN());
         });
     }
@@ -236,17 +243,17 @@ public class GameRecoveryTest extends BoardTestFixture {
         GameStateStore failing = unwritablePreferences(backup);
         main(() -> {
             move("e2e4");
-            GameSaveQueue.save(failing, activity.ctrl.toByteArray());
+            saves().save(failing, activity.ctrl.toByteArray());
         });
         TestWindows.retry(() -> onView(withText(R.string.game_recovery_copy)).check(matches(isDisplayed())));
         // Remove the isolated test copy. Verify Retry from the activity's own
         // preferences alone, without mixing the two stores' sequence numbers.
         assertTrue(backup.delete());
-        main(() -> GameSaveQueue.save(failing, null));
+        main(() -> saves().save(failing, null));
         TestWindows.retry(() -> onView(withText(R.string.game_recovery_failed)).check(matches(isDisplayed())));
         main(() -> move("e7e5"));
         onView(withText(R.string.retry_game_save)).perform(click());
-        main(GameSaveQueue::stopping);
+        main(() -> saves().stopping());
         instrumentation.waitForIdleSync();
         main(() -> {
             String position = activity.ctrl.getFEN();
@@ -254,6 +261,10 @@ public class GameRecoveryTest extends BoardTestFixture {
             assertFalse(store().restore(null, activity.ctrl));
             assertEquals(position, activity.ctrl.getFEN());
         });
+    }
+
+    private GameSaveQueue saves() {
+        return new androidx.lifecycle.ViewModelProvider(activity).get(GameViewModel.class).saves;
     }
 
     private GameStateStore blockedStore() throws Exception {

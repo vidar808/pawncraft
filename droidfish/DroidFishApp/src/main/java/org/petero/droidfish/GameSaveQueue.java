@@ -10,17 +10,25 @@ import java.util.concurrent.TimeUnit;
 
 import org.petero.droidfish.GameStateStore.Result;
 
-/** One ordered writer for all board activities. All entry points run on the main thread. */
+/** One main-thread save session per board. Only the disk writer is shared. */
 final class GameSaveQueue {
     interface Listener { void changed(Result result); }
 
     private static final Executor writer = Executors.newSingleThreadExecutor();
     private static final Handler main = new Handler(Looper.getMainLooper());
-    private static CountDownLatch pending;
-    private static Result last = Result.SAVED;
-    private static Listener visible;
+    private CountDownLatch pending;
+    private Result last = Result.SAVED;
+    private Listener visible;
 
-    static void save(GameStateStore store, byte[] data) {
+    // Retire any late callback and Retry from the outgoing game,
+    // even when both games use the same Activity.
+    void gameReplaced() {
+        pending = null;
+        last = Result.SAVED;
+        if (visible != null) visible.changed(last);
+    }
+
+    void save(GameStateStore store, byte[] data) {
         String task = store.instance();
         CountDownLatch done = new CountDownLatch(1);
         pending = done;
@@ -36,17 +44,17 @@ final class GameSaveQueue {
         });
     }
 
-    static void resume(Listener listener, boolean restoredBackup) {
+    void resume(Listener listener, boolean restoredBackup) {
         visible = listener;
-        if (restoredBackup) last = Result.BACKUP;
+        if (restoredBackup && last == Result.SAVED) last = Result.BACKUP;
         listener.changed(last);
     }
 
-    static void pause(Listener listener) {
+    void pause(Listener listener) {
         if (visible == listener) visible = null;
     }
 
-    static void stopping() {
+    void stopping() {
         // Let the pause write finish before the process becomes killable.
         // Never wait indefinitely for stalled storage or for a UI callback.
         if (pending != null) {

@@ -141,6 +141,9 @@ public interface GUIInterface {
     /** Return true if only main-line moves are to be kept. */
     boolean discardVariations();
 
+    /** A new game has replaced the live one, including after a successful import. */
+    default void gameReplaced() { }
+
     /** Keep a private copy independently of PGN export preferences. */
     default void checkpoint(Game.Change reason, String title, byte[] data) { }
 

@@ -25,6 +25,7 @@ final class GameStateStore {
     private final SharedPreferences preferences;
     private final ObjectCache cache;
     private String instance;
+    private boolean restoredTask;
 
     GameStateStore(SharedPreferences preferences, ObjectCache cache, File backup) {
         this.backup = backup;
@@ -42,6 +43,12 @@ final class GameStateStore {
     // Capture the task ID on the UI thread. A later onSaveInstanceState
     // must not make this earlier pause supersede the new task snapshot.
     String instance() { return instance; }
+
+    // A missing or damaged task snapshot can fall back to another board's
+    // global save. Its warnings must not follow that fallback.
+    boolean restoredTask() { return restoredTask; }
+
+    void gameReplaced() { instance = null; }
 
     Result persist(byte[] data, String task) {
         if (data == null) return Result.FAILED;
@@ -73,6 +80,7 @@ final class GameStateStore {
 
     /** Return true when the board came from the emergency copy. */
     boolean restore(Bundle state, DroidChessController controller) {
+        restoredTask = false;
         instance = state == null ? null : state.getString(INSTANCE);
         GameBackup copy = GameBackup.read(backup);
         boolean useCopy = copy != null && copy.sequence >= preferences.getLong(SEQUENCE, 0);
@@ -81,11 +89,15 @@ final class GameStateStore {
         boolean newer = instance != null && instance.equals(task);
         if (!newer && state != null && restoreInstance(state, controller))
             return false;
-        if (useCopy && controller.fromByteArray(copy.data, copy.version))
+        if (useCopy && controller.fromByteArray(copy.data, copy.version)) {
+            restoredTask = newer;
             return true;
+        }
         if (newer && useCopy && restoreInstance(state, controller))
             return false;
-        if (!restorePreferences(controller) && newer && !useCopy)
+        if (restorePreferences(controller))
+            restoredTask = instance != null && instance.equals(preferences.getString(SUPERSEDES, null));
+        else if (newer && !useCopy)
             restoreInstance(state, controller);
         return false;
     }
@@ -99,7 +111,8 @@ final class GameStateStore {
         } catch (NumberFormatException malformedToken) {
             return false;
         }
-        return data != null && controller.fromByteArray(data, state.getInt(VERSION, 1));
+        restoredTask = data != null && controller.fromByteArray(data, state.getInt(VERSION, 1));
+        return restoredTask;
     }
 
     private boolean restorePreferences(DroidChessController controller) {
