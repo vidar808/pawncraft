@@ -78,11 +78,11 @@ public class TalkBackBoardTest extends BoardTestFixture {
                 assertFalse(board.highlightLastMove);
                 assertTrue(board.userSelectedSquare);
                 assertEquals(sq("e2"), board.selectedSquare);
-                assertEquals(sq("e4"), board.accessibilityFocus());
             });
             int window = windowId(board);
             Rect bounds = cellBounds(board, sq("e4"));
-            awaitExploration(window, bounds, "e4,");
+            awaitRestoredSquare(window, bounds, "e4,");
+            main(() -> assertEquals(sq("e4"), board.accessibilityFocus()));
             // Activate the retained destination without exploring it again.
             doubleTapAndWait(window, bounds, "e4,");
             main(() -> {
@@ -253,13 +253,22 @@ public class TalkBackBoardTest extends BoardTestFixture {
         awaitRotatedWindow(board, portrait);
     }
 
+    // The first square can briefly have focus after the window stops resizing.
+    // Observe the service's handoff without re-exploring or assigning focus.
+    private void awaitRestoredSquare(int window, Rect bounds, String label) {
+        long start = SystemClock.uptimeMillis();
+        awaitExploration(window, bounds, label);
+        trace("Rotated focus on " + label + " in " + window + " after " +
+                (SystemClock.uptimeMillis() - start) + " ms");
+    }
+
     private void rotatePlayBoard() {
         rotateActivity();
+        awaitRestoredSquare(windowId(board), cellBounds(board, sq("e2")), "e2,");
         main(() -> {
             assertEquals(sq("e2"), board.accessibilityFocus());
             assertEquals(sq("e2"), board.selectedSquare);
         });
-        awaitExploration(windowId(board), cellBounds(board, sq("e2")), "e2,");
         trace("Rotation kept e2 selection and TalkBack focus");
     }
 
