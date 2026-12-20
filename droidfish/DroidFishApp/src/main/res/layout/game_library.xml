@@ -16,8 +16,8 @@
                 android:minHeight="48dp" android:textAllCaps="false" android:text="@string/library_files" />
         </LinearLayout>
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:orientation="horizontal">
-            <EditText android:id="@+id/library_search" android:layout_width="0dp"
+            android:orientation="horizontal" android:gravity="center_vertical" android:baselineAligned="false">
+            <org.petero.droidfish.LibrarySearch android:id="@+id/library_search" android:layout_width="0dp"
                 android:layout_weight="1" android:layout_height="wrap_content" android:minHeight="48dp"
                 android:hint="@string/library_search" android:inputType="text" android:imeOptions="actionDone" />
             <CheckBox android:id="@+id/library_favorites" android:layout_width="wrap_content"

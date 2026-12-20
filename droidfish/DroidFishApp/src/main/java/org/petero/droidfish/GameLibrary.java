@@ -16,7 +16,6 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ArrayAdapter;
 import android.widget.CheckBox;
-import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.TextView;
@@ -150,7 +149,7 @@ final class GameLibrary {
             warning.setText(board.getString(R.string.library_capacity, usage));
             warning.setVisibility(View.VISIBLE);
         }
-        EditText query = view.findViewById(R.id.library_search);
+        LibrarySearch query = view.findViewById(R.id.library_search);
         CheckBox stars = view.findViewById(R.id.library_favorites);
         query.setText(search);
         stars.setChecked(favorites);
@@ -307,9 +306,9 @@ final class GameLibrary {
 
     // Tab moves between controls. Arrow keys navigate games inside the list.
     // ListView otherwise consumes Tab and skips the actions in the header.
-    private static void tabOrder(AlertDialog dialog, View search, View stars, View actions,
+    private static void tabOrder(AlertDialog dialog, LibrarySearch search, View stars, View actions,
                                  ListView list, ArrayAdapter<LibraryStore.Entry> games) {
-        dialog.setOnKeyListener((d, key, event) -> {
+        View.OnKeyListener navigate = (focus, key, event) -> {
             if (key != KeyEvent.KEYCODE_TAB ||
                     !(event.hasNoModifiers() || event.hasModifiers(KeyEvent.META_SHIFT_ON)))
                 return false;
@@ -324,7 +323,7 @@ final class GameLibrary {
             if (!games.isEmpty()) order.add(list);
             order.add(dialog.getButton(AlertDialog.BUTTON_NEGATIVE));
             order.add(dialog.getButton(AlertDialog.BUTTON_POSITIVE));
-            int i = order.indexOf(dialog.getCurrentFocus());
+            int i = order.indexOf(focus);
             if (i < 0) i = event.isShiftPressed() ? 0 : -1;
             int step = event.isShiftPressed() ? -1 : 1;
             do {
@@ -341,7 +340,9 @@ final class GameLibrary {
                 next.requestFocus();
             }
             return true;
-        });
+        };
+        search.tabListener = navigate;
+        dialog.setOnKeyListener((d, key, event) -> navigate.onKey(dialog.getCurrentFocus(), key, event));
     }
 
     private void statistics(ArrayAdapter<LibraryStore.Entry> items) {
