@@ -23,6 +23,7 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.core.view.OneShotPreDrawListener;
+import androidx.core.view.ViewCompat;
 
 import org.petero.droidfish.gamelogic.LibraryPgn;
 import org.petero.droidfish.gamelogic.LibraryReplay;
@@ -191,6 +192,8 @@ final class GameLibrary {
             @Override public void afterTextChanged(Editable s) { filter.run(); }
         });
         filter.run();
+        ViewCompat.setAccessibilityPaneTitle(view, board.getString(R.string.game_library));
+        ViewCompat.setAccessibilityHeading(view.findViewById(R.id.library_title), true);
         // Share the title row with search on wide, short displays to leave room for games.
         Configuration config = board.getResources().getConfiguration();
         boolean wide = config.orientation == Configuration.ORIENTATION_LANDSCAPE && config.screenWidthDp >= 540;

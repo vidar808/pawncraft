@@ -12,6 +12,7 @@ import android.widget.ListView;
 import android.widget.TextView;
 
 import androidx.core.content.FileProvider;
+import androidx.core.view.ViewCompat;
 import androidx.test.espresso.intent.Intents;
 
 import org.junit.Before;
@@ -98,9 +99,18 @@ public class GameLibraryTest extends BoardTestFixture {
 
     private void tabTo(int id, boolean reverse) {
         long now = SystemClock.uptimeMillis();
-        for (int action : new int[]{KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP})
-            instrumentation.sendKeySync(new KeyEvent(now, SystemClock.uptimeMillis(), action,
-                    KeyEvent.KEYCODE_TAB, 0, reverse ? KeyEvent.META_SHIFT_ON : 0));
+        // Send the full Shift chord when leaving an editor with an active input method.
+        int shift = reverse ? KeyEvent.META_SHIFT_ON | KeyEvent.META_SHIFT_LEFT_ON : 0;
+        if (reverse) instrumentation.sendKeySync(new KeyEvent(now, now, KeyEvent.ACTION_DOWN,
+                KeyEvent.KEYCODE_SHIFT_LEFT, 0, shift));
+        try {
+            for (int action : new int[]{KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP})
+                instrumentation.sendKeySync(new KeyEvent(now, SystemClock.uptimeMillis(), action,
+                        KeyEvent.KEYCODE_TAB, 0, shift));
+        } finally {
+            if (reverse) instrumentation.sendKeySync(new KeyEvent(now, SystemClock.uptimeMillis(),
+                    KeyEvent.ACTION_UP, KeyEvent.KEYCODE_SHIFT_LEFT, 0));
+        }
         instrumentation.waitForIdleSync();
         TestWindows.retry(() -> onView(withId(id)).inRoot(isDialog()).check(matches(hasFocus())));
     }
@@ -166,6 +176,10 @@ public class GameLibraryTest extends BoardTestFixture {
     @Test public void filesAndStorageRespectLibraryAndKeepSearch() throws Exception {
         String before = activity.ctrl.libraryPgn();
         open();
+        onView(withId(R.id.library_title)).inRoot(isDialog()).check((title, error) -> {
+            if (error != null) throw error;
+            assertTrue(ViewCompat.isAccessibilityHeading(title));
+        });
         onView(withId(R.id.library_import)).inRoot(isDialog()).check(matches(isDisplayed()));
         tap(R.id.library_files);
         onView(withId(R.id.library_backup)).inRoot(isDialog()).check(matches(not(isEnabled())));
@@ -221,6 +235,11 @@ public class GameLibraryTest extends BoardTestFixture {
             assertEquals(B, db.read(db.index().entries.get(0).id));
         }
         assertEquals(original, activity.ctrl.getFEN());
+        tap(R.id.library_files);
+        tap(R.id.library_storage);
+        onView(withId(R.id.library_usage)).inRoot(isDialog())
+                .check(matches(withText(containsString("1 of 500 games"))));
+        tap(android.R.id.button2);
         tap(android.R.id.button2);
     }
 
