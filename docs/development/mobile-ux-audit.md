@@ -47,3 +47,5 @@ The separate [#67](https://github.com/vidar808/pawncraft/issues/67) candidate `7
 | Short landscape | 4 → 158 px high | 520 × 448 px |
 
 Debug APK SHA-256 `6c45a3447212862d82b1e358d62d866dbdf3a1d2d1dba3bd666af2976386a643`. Returning to the play screen preserved the library database hash on both runs. Integration and broader device checks are separate.
+
+At 1080 × 2340 px with default text, the heading and buttons still shared a single row. The history was 739 px high at the fork. The four focused replay tests passed on that layout. The two compact cases were separate touch walkthroughs with UI hierarchy captures.
