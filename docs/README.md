@@ -54,6 +54,8 @@ The server has its own documentation in [`chess-uci-server/`](../chess-uci-serve
 
 ## For developers
 
+- [Mobile screen space audit](development/mobile-ux-audit.md) and [review checklist](../qa/mobile-ux.md)
+
 - [Architecture](development/architecture.md): how the app and the server fit together.
 - [Game logic](development/game-logic.md): the app's model, view and controller.
 - [Network engines](development/network-engines.md): how the app finds, pairs with and connects to a server.

@@ -1,5 +1,7 @@
 # CLAUDE.md - Chess UCI Integration Project
 
+For Android UI changes, follow the [mobile UI review](qa/mobile-ux.md) before editing and record the result on the issue or PR before integration. See [AGENTS.md](AGENTS.md) for the shared project workflow.
+
 ## Project Overview
 
 This workspace integrates two complementary open-source chess projects to create a unified, enhanced chess engine server and client system:

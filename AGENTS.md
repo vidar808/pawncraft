@@ -1,5 +1,7 @@
 # DroidFish development
 
+For Android UI changes, follow the [mobile UI review](qa/mobile-ux.md) before editing and record the result on the issue or PR before integration. Include the compact layout and any untested cases.
+
 This repository contains the DroidFish Android fork, its bundled engines and the Python UCI server/relay. Other chess projects on the machine are outside scope.
 
 GitHub Issues at https://github.com/vidar808/pawncraft/issues is the live work queue. Read [CONTRIBUTING.md](CONTRIBUTING.md) before implementation. Historical local `DF-*` records, ignored tools and QA snapshots may exist in older checkouts; they are evidence, not an additional public queue or a source of integration approval.

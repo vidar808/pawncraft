@@ -4,6 +4,8 @@ Use [GitHub Issues](https://github.com/vidar808/pawncraft/issues) for bugs, enha
 
 Before editing, record the owner, branch, worktree and file scope on the issue or PR. Use one isolated branch/worktree per issue. Coordinate overlapping scope; independent clones cannot rely on a local claim file. Keep credentials, installed configuration and other agents' changes out of commits.
 
+For Android UI changes, use the [mobile UI review](qa/mobile-ux.md) before editing. Compare the same task on a regular and a compact phone. Record evidence, tradeoffs and missing checks on the issue or PR before integration.
+
 Each implementation commit should contain `Refs: #N` in its message. Keep one coherent change per commit and put the full commit links, verification commands/results and remaining limits on the issue or PR. `Closes #N` is appropriate only when all acceptance criteria are met. GitHub links provide the public ticket-to-commit history; old local DF records and mixed QA snapshots do not establish that a fix was integrated.
 
 Run the checks appropriate to the change using [the QA guide](qa/README.md). Use `qa/run.py --source-ref <full-sha>` for source-pinned runs. Preserve failed runs and use new result directories for follow-ups. Include actual device case counts and APK hashes for Android acceptance. Physical ARM, WAN routing, external accounts and signed release qualification remain separate from emulator/loopback passes.
