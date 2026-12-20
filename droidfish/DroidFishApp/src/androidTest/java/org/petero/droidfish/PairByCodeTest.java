@@ -259,11 +259,34 @@ public class PairByCodeTest {
         }
     }
 
+    // Registration can finish before Android resolves the announcement. Establish
+    // only the retired fixture here. Pairing still has to discover it independently,
+    // observe refusal and find the replacement within the original search deadline.
+    private void awaitRetiredService(int port) throws Exception {
+        NetworkDiscovery probe = new NetworkDiscovery(context);
+        long start = SystemClock.uptimeMillis();
+        try {
+            probe.startDiscovery(null);
+            await("Retired test service was not discoverable", 10, () -> {
+                for (NetworkDiscovery.DiscoveredEngine engine : probe.getDiscoveredEngines())
+                    if (engine.port == port) return true;
+                return false;
+            });
+        } finally {
+            probe.stopDiscovery();
+        }
+        android.os.Bundle evidence = new android.os.Bundle();
+        evidence.putString("pairingFixture", "Retired service resolved after " +
+                (SystemClock.uptimeMillis() - start) + " ms");
+        instrumentation.sendStatus(2, evidence);
+    }
+
     @Test public void serverChangesPortDuringDiscovery() throws Exception {
         int oldPort = retiredPort();
         // Keep the retired endpoint visible, as if Android had cached its record.
         try (Announcement stale = new Announcement(oldPort)) {
             openSettings();
+            awaitRetiredService(oldPort);
             enterCode(CODE, "");
             // Prove that the old port actually refused a connection before the live
             // port is even advertised. Discovery must still be listening.
@@ -277,8 +300,10 @@ public class PairByCodeTest {
 
     @Test public void restartKeepsServiceName() throws Exception {
         String name = "QA-Chess-Stable";
-        try (Announcement stale = new Announcement(retiredPort(), name)) {
+        int oldPort = retiredPort();
+        try (Announcement stale = new Announcement(oldPort, name)) {
             openSettings();
+            awaitRetiredService(oldPort);
             enterCode(CODE, "");
             awaitText(R.string.pair_code_refreshing, 8, true);
         }
