@@ -50,6 +50,16 @@ Select a bounded subset with repeated `--suite`. Android child suites require a 
 
 On the Ubuntu-Restored CHESS host, use this focused replay after changing pairing, the game library, backup or TalkBack gestures. Run from the project root on the commit being tested. The host needs `pawncraft-scratch`, KVM, Git LFS with the model available locally, the prepared offline Android build environment and the two installed Google APIs images below. Leave other agents' emulators alone and wait for an idle host.
 
+For a terminal or agent session that may time out, start a transient systemd service. Use this on the managed host with permission to create system services. It runs as the invoking user and has a 100-minute limit.
+
+```bash
+bash qa/android/serial_service.sh
+```
+
+The launcher prints the unit name, source commit and commands to follow or cancel it. The launch exit code only confirms startup. Check `journalctl -u UNIT` for the evidence path, storage measurements and successful service exit. Stop an active run with `systemctl stop UNIT`. Closing the log viewer leaves the service running.
+
+For an interactive terminal that will stay open throughout the run, use the foreground command instead.
+
 ```bash
 pawncraft-scratch run -- python3 -B -m qa.android.serial_regression --source-ref "$(git rev-parse HEAD)"
 ```

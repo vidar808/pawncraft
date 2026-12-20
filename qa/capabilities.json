@@ -72,6 +72,7 @@
         "qa/android/emulators.py",
         "qa/android/run_instrumentation.py",
         "qa/android/serial_regression.py",
+        "qa/android/serial_service.sh",
         "qa/android/test_capability_reliability.py",
         "qa/conftest.py",
         "qa/android/test_capability_configuration.py",
