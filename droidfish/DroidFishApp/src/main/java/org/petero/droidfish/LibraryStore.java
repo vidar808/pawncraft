@@ -16,6 +16,9 @@ import java.io.InputStream;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.TreeSet;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 
@@ -31,25 +34,46 @@ final class LibraryStore extends SQLiteOpenHelper {
         final String label;
         final boolean favorite;
 
-        Entry(Cursor c) {
+        final LibraryGroups groups;
+        final String result, opening;
+        private final String searchText;
+
+        Entry(Cursor c) throws LibraryGroups.Invalid {
             id = c.getLong(0);
             label = c.getString(1);
             favorite = c.getInt(2) != 0;
+            groups = new LibraryGroups(c.getString(4), c.getString(5));
+            result = c.getString(6);
+            opening = c.getString(7);
+            searchText = (label + "\n" + opening + "\n" + groups.collectionsText() + "\n"
+                    + groups.tagsText()).toLowerCase(Locale.ROOT);
+        }
+
+        boolean matches(String key, boolean favorites, String collection, String tag, String outcome) {
+            return (!favorites || favorite) && searchText.contains(key)
+                    && (collection == null || groups.collections.contains(collection))
+                    && (tag == null || groups.tags.contains(tag))
+                    && (outcome == null || outcome.equals(result));
         }
 
         @Override public String toString() {
-            return (favorite ? "★ " : "") + label;
+            return (favorite ? "★ " : "") + label
+                    + (opening.isEmpty() ? "" : "\n" + opening)
+                    + (groups.collections.isEmpty() ? "" : "\n▸ " + groups.collectionsText())
+                    + (groups.tags.isEmpty() ? "" : "\n#" + android.text.TextUtils.join("  #", groups.tags));
         }
     }
 
     static final class Index {
         final List<Entry> entries = new ArrayList<>();
+        final Set<String> collections = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+        final Set<String> tags = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
         int bytes;
     }
 
     LibraryStore(Context context, File file) {
         // Android's default corruption handler deletes the database.
-        super(context, file.getAbsolutePath(), null, 1, db -> {
+        super(context, file.getAbsolutePath(), null, 2, db -> {
             throw new android.database.sqlite.SQLiteDatabaseCorruptException("Game library");
         });
     }
@@ -58,18 +82,46 @@ final class LibraryStore extends SQLiteOpenHelper {
         db.execSQL("CREATE TABLE games (id INTEGER PRIMARY KEY AUTOINCREMENT, label TEXT NOT NULL,"
                 + "favorite INTEGER NOT NULL DEFAULT 0, pgn BLOB NOT NULL, size INTEGER NOT NULL)");
         db.execSQL("CREATE INDEX game_size ON games(size)");
+        addOrganizationColumns(db);
+    }
+
+    private static void addOrganizationColumns(SQLiteDatabase db) {
+        for (String column : new String[]{"collections", "tags", "result", "opening"})
+            db.execSQL("ALTER TABLE games ADD COLUMN " + column + " TEXT NOT NULL DEFAULT ''");
     }
 
     @Override public void onUpgrade(SQLiteDatabase db, int before, int after) {
-        throw new IllegalStateException("Unsupported library version");
+        if (before != 1 || after != 2) throw new IllegalStateException("Unsupported library version");
+        addOrganizationColumns(db);
+        // Index existing headers once on the library worker. Preserve every original BLOB and ID.
+        try (Cursor rows = db.rawQuery("SELECT id,pgn FROM games ORDER BY id", null)) {
+            while (rows.moveToNext()) {
+                try {
+                    String pgn = UTF_8.newDecoder().decode(ByteBuffer.wrap(rows.getBlob(1))).toString();
+                    ContentValues values = new ContentValues();
+                    headers(values, new LibraryPgn(pgn));
+                    db.update("games", values, "id=?", new String[]{rows.getString(0)});
+                } catch (IOException unreadable) {
+                    // Leave new header fields blank for this row and continue indexing other games.
+                }
+            }
+        }
     }
 
-    Index index() {
+    private static void headers(ContentValues values, LibraryPgn parsed) {
+        values.put("result", parsed.result());
+        values.put("opening", parsed.opening());
+    }
+
+    Index index() throws LibraryGroups.Invalid {
         Index result = new Index();
         try (Cursor c = getReadableDatabase().rawQuery(
-                "SELECT id,label,favorite,size FROM games ORDER BY id DESC", null)) {
+                "SELECT id,label,favorite,size,collections,tags,result,opening FROM games ORDER BY id DESC", null)) {
             while (c.moveToNext()) {
-                result.entries.add(new Entry(c));
+                Entry entry = new Entry(c);
+                result.entries.add(entry);
+                result.collections.addAll(entry.groups.collections);
+                result.tags.addAll(entry.groups.tags);
                 result.bytes += c.getInt(3);
             }
         }
@@ -87,6 +139,18 @@ final class LibraryStore extends SQLiteOpenHelper {
     void favorite(long id, boolean value) throws IOException {
         ContentValues values = new ContentValues();
         values.put("favorite", value);
+        if (getWritableDatabase().update("games", values, "id=?", new String[]{Long.toString(id)}) != 1)
+            throw new IOException("Game unavailable");
+    }
+
+    private static void memberships(ContentValues values, LibraryGroups groups) {
+        values.put("collections", groups.collectionsText());
+        values.put("tags", groups.tagsText());
+    }
+
+    void organize(long id, LibraryGroups groups) throws IOException {
+        ContentValues values = new ContentValues();
+        memberships(values, groups);
         if (getWritableDatabase().update("games", values, "id=?", new String[]{Long.toString(id)}) != 1)
             throw new IOException("Game unavailable");
     }
@@ -127,7 +191,7 @@ final class LibraryStore extends SQLiteOpenHelper {
                     PGNFile.GameInfo game = games.get(i);
                     pgn = new String(bytes, (int) game.startPos, (int) (game.endPos - game.startPos), UTF_8);
                 }
-                receiver.accept(pgn, false);
+                receiver.accept(pgn, false, LibraryGroups.EMPTY);
             }
         }).added;
     }
@@ -159,14 +223,18 @@ final class LibraryStore extends SQLiteOpenHelper {
         try {
             Summary result = new Summary();
             Index index = index();
-            source.read((text, star) -> {
+            source.read((text, star, groups) -> {
                 String pgn = text.trim() + "\n";
                 byte[] bytes = pgn.getBytes(UTF_8);
                 if (bytes.length > GAME_LIMIT) throw new TooLarge();
                 try (Cursor c = db.rawQuery(
-                        "SELECT id,favorite FROM games WHERE size=? AND pgn=CAST(? AS BLOB)",
+                        "SELECT id,favorite,collections,tags FROM games WHERE size=? AND pgn=CAST(? AS BLOB)",
                         new String[]{Integer.toString(bytes.length), pgn})) {
                     if (c.moveToFirst()) {
+                        if (!groups.isEmpty()) {
+                            LibraryGroups local = new LibraryGroups(c.getString(2), c.getString(3));
+                            organize(c.getLong(0), local.union(groups));
+                        }
                         if (star && c.getInt(1) == 0) {
                             favorite(c.getLong(0), true);
                             result.starred++;
@@ -179,7 +247,10 @@ final class LibraryStore extends SQLiteOpenHelper {
                 ContentValues values = new ContentValues();
                 values.put("pgn", bytes);
                 values.put("size", bytes.length);
-                values.put("label", new LibraryPgn(pgn).label());
+                LibraryPgn parsed = new LibraryPgn(pgn);
+                values.put("label", parsed.label());
+                headers(values, parsed);
+                memberships(values, groups);
                 values.put("favorite", star);
                 db.insertOrThrow("games", null, values);
                 index.bytes += bytes.length;

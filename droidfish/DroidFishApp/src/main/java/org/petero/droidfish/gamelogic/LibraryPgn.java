@@ -25,6 +25,7 @@ public final class LibraryPgn {
         try {
             if (!game.readPGN(checked(text), options()))
                 throw new IOException("Invalid or incomplete PGN");
+            game.tree.getHeaders(tags);
         } catch (ChessParseError | RuntimeException e) {
             throw new IOException("Invalid game", e);
         }
@@ -71,9 +72,15 @@ public final class LibraryPgn {
         return "[Date \"????.??.??\"]\n" + (result == null ? "[Result \"" + end + "\"]\n" : "") + text;
     }
 
+    private final Map<String,String> tags = new HashMap<>();
+
+    public String result() { return field(tags, "Result"); }
+
+    public String opening() {
+        return (field(tags, "ECO") + " " + field(tags, "Opening") + " " + field(tags, "Variation")).trim();
+    }
+
     public String label() {
-        Map<String,String> tags = new HashMap<>();
-        game.tree.getHeaders(tags);
         String event = field(tags, "Event");
         StringBuilder label = new StringBuilder(field(tags, "White")).append(" – ")
                 .append(field(tags, "Black")).append("   ").append(field(tags, "Result"));
@@ -92,6 +99,7 @@ public final class LibraryPgn {
     }
 
     private String field(Map<String,String> tags, String name) {
+        if (!tags.containsKey(name)) return "";
         String value = tags.get(name).trim().replace('\n', ' ').replace('\r', ' ');
         return value.length() <= 100 ? value : value.substring(0, 99) + "…";
     }

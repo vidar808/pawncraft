@@ -15,10 +15,10 @@ import java.security.NoSuchAlgorithmException;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 
-/** Portable .pcgames v1. Big endian, oldest game first. No SQLite files or local IDs. */
+/** Portable .pcgames v1 and v2. Big endian, oldest game first. No SQLite files or local IDs. */
 final class LibraryBackup {
     private static final int MAGIC = 0x5043474c; // PCGL
-    private static final int VERSION = 1;
+    private static final int ORGANIZED = 2;
 
     private static MessageDigest checksum() {
         try {
@@ -48,7 +48,9 @@ final class LibraryBackup {
         DigestOutputStream body = new DigestOutputStream(new BufferedOutputStream(target), digest);
         DataOutputStream out = new DataOutputStream(body);
         out.writeInt(MAGIC);
-        out.writeInt(VERSION);
+        // Continue producing v1 when no organizational metadata needs saving.
+        boolean organized = !index.collections.isEmpty() || !index.tags.isEmpty();
+        out.writeInt(organized ? ORGANIZED : 1);
         out.writeInt(count);
         int budget = LibraryStore.MAX_BYTES;
         for (int i = count - 1; i >= 0; i--) {
@@ -58,6 +60,10 @@ final class LibraryBackup {
             out.writeBoolean(entry.favorite);
             out.writeInt(game.length);
             out.write(game);
+            if (organized) {
+                writeField(out, entry.groups.collectionsText());
+                writeField(out, entry.groups.tagsText());
+            }
         }
         if (LibraryStore.MAX_BYTES - budget != index.bytes)
             throw new IOException("Library size mismatch");
@@ -67,8 +73,23 @@ final class LibraryBackup {
         return out.size();
     }
 
+    private static void writeField(DataOutputStream out, String field) throws IOException {
+        byte[] bytes = field.getBytes(UTF_8);
+        if (bytes.length > LibraryGroups.MAX_FIELD_BYTES) throw new LibraryGroups.Invalid();
+        out.writeShort(bytes.length);
+        out.write(bytes);
+    }
+
+    private static String readField(DataInputStream in) throws IOException {
+        int size = in.readUnsignedShort();
+        if (size > LibraryGroups.MAX_FIELD_BYTES) throw new LibraryGroups.Invalid();
+        byte[] bytes = new byte[size];
+        in.readFully(bytes);
+        return UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString();
+    }
+
     interface Receiver {
-        void accept(String pgn, boolean favorite) throws IOException;
+        void accept(String pgn, boolean favorite, LibraryGroups groups) throws IOException;
     }
 
     /** The receiver must roll back all records on failure, including a bad trailer. */
@@ -76,7 +97,8 @@ final class LibraryBackup {
         MessageDigest digest = checksum();
         DigestInputStream body = new DigestInputStream(new BufferedInputStream(source), digest);
         DataInputStream in = new DataInputStream(body);
-        if (in.readInt() != MAGIC || in.readInt() != VERSION)
+        int magic = in.readInt(), version = in.readInt();
+        if (magic != MAGIC || (version != 1 && version != ORGANIZED))
             throw new IOException("Unknown backup");
         int count = in.readInt();
         checkCount(count);
@@ -89,7 +111,9 @@ final class LibraryBackup {
             byte[] bytes = new byte[size];
             in.readFully(bytes);
             String pgn = UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString();
-            receiver.accept(pgn, flag == 1);
+            LibraryGroups groups = version == ORGANIZED
+                    ? new LibraryGroups(readField(in), readField(in)) : LibraryGroups.EMPTY;
+            receiver.accept(pgn, flag == 1, groups);
         }
         body.on(false);
         byte[] expected = new byte[32];

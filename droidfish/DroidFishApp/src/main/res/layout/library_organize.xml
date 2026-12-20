@@ -1,0 +1,23 @@
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content">
+    <LinearLayout android:orientation="vertical" android:padding="16dp"
+        android:layout_width="match_parent" android:layout_height="wrap_content">
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:labelFor="@+id/library_collections" android:text="@string/library_collections" />
+        <MultiAutoCompleteTextView android:id="@id/library_collections"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:hint="@string/library_collection_hint" android:inputType="textCapSentences"
+            android:minHeight="48dp" android:imeOptions="actionNext" android:maxLength="800" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="12dp" android:labelFor="@+id/library_tags" android:text="@string/library_tags" />
+        <MultiAutoCompleteTextView android:id="@id/library_tags"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:hint="@string/library_tag_hint" android:inputType="text"
+            android:minHeight="48dp" android:imeOptions="actionDone" android:maxLength="800" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="8dp" android:text="@string/library_names_hint" />
+        <TextView android:id="@+id/library_names_error" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:accessibilityLiveRegion="polite"
+            android:visibility="gone" android:textStyle="bold" android:text="@string/library_names_invalid" />
+    </LinearLayout>
+</ScrollView>

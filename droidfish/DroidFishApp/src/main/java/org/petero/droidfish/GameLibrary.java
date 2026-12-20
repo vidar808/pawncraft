@@ -32,6 +32,7 @@ final class GameLibrary {
     static final Executor worker = Executors.newSingleThreadExecutor();
     private final DroidFish board;
     private final File file;
+    private final LibraryOrganization organization;
     private long exportId;
     private String search = "";
     private boolean favorites;
@@ -43,6 +44,7 @@ final class GameLibrary {
 
     GameLibrary(DroidFish board, File file) {
         this.board = board;
+        organization = new LibraryOrganization(board);
         this.file = file;
     }
 
@@ -57,6 +59,8 @@ final class GameLibrary {
             Runnable done;
             try (LibraryStore store = new LibraryStore(board.getApplicationContext(), file)) {
                 done = work.run(store);
+            } catch (LibraryGroups.Invalid e) {
+                done = failure(R.string.library_names_conflict);
             } catch (LibraryStore.Full e) {
                 done = failure(R.string.library_full);
             } catch (LibraryStore.TooLarge e) {
@@ -91,10 +95,15 @@ final class GameLibrary {
         return () -> {
             DroidFishApp.toast(count == 0 ? board.getString(R.string.library_duplicate)
                     : board.getString(R.string.library_added, count), Toast.LENGTH_SHORT);
-            favorites = false;
-            search = "";
+            clearFilters();
             show();
         };
+    }
+
+    private void clearFilters() {
+        favorites = false;
+        search = "";
+        organization.clear();
     }
 
     private void showList(LibraryStore.Index index) {
@@ -112,6 +121,7 @@ final class GameLibrary {
         list.setEmptyView(empty);
         ArrayAdapter<LibraryStore.Entry> items = new ArrayAdapter<>(board, android.R.layout.simple_list_item_1);
         list.setAdapter(items);
+        TextView active = view.findViewById(R.id.library_active);
         Runnable filter = () -> {
             favorites = stars.isChecked();
             search = query.getText().toString();
@@ -119,10 +129,19 @@ final class GameLibrary {
             items.setNotifyOnChange(false);
             items.clear();
             for (LibraryStore.Entry entry : index.entries)
-                if ((!favorites || entry.favorite) && entry.label.toLowerCase(Locale.ROOT).contains(key))
+                if (organization.matches(entry, key, favorites))
                     items.add(entry);
             items.notifyDataSetChanged();
+            String summary = organization.summary();
+            active.setVisibility(summary.isEmpty() ? View.GONE : View.VISIBLE);
+            active.setText(board.getString(R.string.library_matches, items.getCount(), summary));
         };
+        view.findViewById(R.id.library_filters).setOnClickListener(v -> organization.filters(index, filter, () -> {
+            clearFilters();
+            query.setText("");
+            stars.setChecked(false);
+            filter.run();
+        }));
         stars.setOnCheckedChangeListener((v, checked) -> filter.run());
         query.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
@@ -156,12 +175,12 @@ final class GameLibrary {
             submit(R.string.library_unavailable, store -> {
                 String text = store.read(entry.id);
                 byte[] snapshot = new LibraryPgn(text).snapshot();
-                return () -> preview(entry, text, snapshot);
+                return () -> preview(index, entry, text, snapshot);
             });
         });
     }
 
-    private void preview(LibraryStore.Entry entry, String text, byte[] snapshot) {
+    private void preview(LibraryStore.Index index, LibraryStore.Entry entry, String text, byte[] snapshot) {
         View view = board.getLayoutInflater().inflate(R.layout.library_preview, null);
         TextView pgn = view.findViewById(R.id.library_pgn);
         pgn.setText(text.length() <= 4096 ? text : text.substring(0, 4096) + "…");
@@ -176,6 +195,14 @@ final class GameLibrary {
                 .setPositiveButton(R.string.library_open, (d, i) -> board.history.openLibraryGame(snapshot))
                 .setNegativeButton(R.string.cancel, (d, i) -> show())
                 .setOnCancelListener(d -> show()).show();
+        view.findViewById(R.id.library_organize).setOnClickListener(v ->
+                organization.edit(index, entry.groups, groups -> {
+                    dialog.dismiss();
+                    submit(R.string.library_unavailable, store -> {
+                        store.organize(entry.id, groups);
+                        return this::show;
+                    });
+                }));
         view.findViewById(R.id.library_delete).setOnClickListener(v ->
                 new AlertDialog.Builder(board).setTitle(R.string.library_delete)
                         .setMessage(board.getString(R.string.library_question, entry.label))
@@ -251,8 +278,7 @@ final class GameLibrary {
         submit(R.string.library_restore_failed, store -> {
             LibraryStore.Summary result = store.restore(() -> board.getContentResolver().openInputStream(uri));
             return () -> {
-                search = "";
-                favorites = false;
+                clearFilters();
                 DroidFishApp.toast(board.getString(R.string.library_restored, result.added, result.starred),
                         Toast.LENGTH_LONG);
                 show();

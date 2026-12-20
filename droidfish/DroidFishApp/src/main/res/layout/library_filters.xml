@@ -1,0 +1,18 @@
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content">
+    <LinearLayout android:orientation="vertical" android:padding="16dp"
+        android:layout_width="match_parent" android:layout_height="wrap_content">
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:labelFor="@+id/filter_collection" android:text="@string/library_collections" />
+        <Spinner android:id="@id/filter_collection" android:layout_width="match_parent"
+            android:layout_height="48dp" android:spinnerMode="dialog" android:prompt="@string/library_collections" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:labelFor="@+id/filter_tag" android:text="@string/library_tags" />
+        <Spinner android:id="@id/filter_tag" android:layout_width="match_parent"
+            android:layout_height="48dp" android:spinnerMode="dialog" android:prompt="@string/library_tags" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:labelFor="@+id/filter_result" android:text="@string/library_result" />
+        <Spinner android:id="@id/filter_result" android:layout_width="match_parent"
+            android:layout_height="48dp" android:spinnerMode="dialog" android:prompt="@string/library_result" />
+    </LinearLayout>
+</ScrollView>

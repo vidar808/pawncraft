@@ -34,6 +34,13 @@ GROUPS = {
             "pickerCancellationAndWrongFileKeepLibrary", "emptyLibraryAndPartialExportFailWithoutChangingSource",
         ],
     },
+    "organization": {"LibraryOrganizationTest": [
+        "upgradeKeepsOriginalGameIdBytesAndFavorite",
+        "normalizeNamesEnforceLimitsAndKeepSharedMemberships",
+        "restoreBothFormatsAndMergeDuplicateMemberships",
+        "conflictsAndDamageRollBackNewGamesAndMemberships",
+        "organizeCancelFilterAndResetOnBoard",
+    ]},
     "checkpoints": {"GameHistoryTest": [
         "newGameRestoreCancelAndReturnToOutgoingBoard", "annotationAndDeletedBranchCanBeRecovered",
         "failedImportAndStaleRestoreDoNotReplaceTheBoard", "damagedCopyAndClearHistoryLeaveBoardAlone",

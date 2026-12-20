@@ -14,11 +14,21 @@ Tap a game to preview it. Check **Favorite** to keep it in your favorites. **Ope
 
 Games have no expiry. The library is private to this installation. **Delete from library** asks for confirmation and leaves exported files alone.
 
+### Organize and find games
+
+Tap a game, choose **Organize game** and enter collections such as `Club matches, Training` and tags such as `pins, endgame`. Type to see existing names. Choose **Save** to apply the changes. A game can belong to several collections without taking up another game slot.
+
+Use up to eight collections and eight tags per game, each up to 40 characters on one line. Commas separate names. Capitalization does not distinguish names. To remove a membership, erase its name and save. A name disappears from the choices when its last game leaves the group. Your PGN stays unchanged.
+
+Choose **Filters** to select a collection, a tag or a result (`*` means unfinished or unknown). Tap **Apply** to show games matching all your choices, search text and **Favorites**. You can also search for collection and tag names or for ECO, opening and variation information supplied in PGN headers. **Filters > Reset** clears all these restrictions.
+
 ### Move or back up a library
 
-1. Once you have saved a game in **Menu > Game library**, choose **Back up all**. Save the new `.pcgames` file outside the app. It contains every saved game, including annotations and favorites, even when a filter hides some games. The file is unencrypted. Choose a private location.
+1. Once you have saved a game in **Menu > Game library**, choose **Back up all**. Save the new `.pcgames` file outside the app. It contains every saved game, including collections, tags, annotations and favorites, even when a filter hides some games. The file is unencrypted. Choose a private location.
 2. Wait for the verified backup message before clearing app data or uninstalling. Keep the previous backup until the new one is verified. A provider that cannot read back the new file may leave an incomplete copy.
-3. On the other device, open **Game library > Restore backup**, select the file and choose **Merge games**. An empty library gets the original order. Existing games stay in place. New games appear first. Identical PGN text is added only once and remains a favorite if either copy was starred.
+3. On the other device, open **Game library > Restore backup**, select the file and choose **Merge games**. An empty library gets the original order. Existing games stay in place. New games appear first. Identical PGN text is added only once and remains a favorite if either copy was starred. Identical games keep the collections and tags from both copies. If combining names would exceed either eight-name limit, the entire merge is canceled.
+
+Libraries without collections or tags still produce version 1 backups. Organized libraries use version 2. This app reads both versions. Update older installations before restoring a version 2 backup. The 16 MiB limit covers PGN content. Names and their length fields add at most 1,298,000 bytes per backup.
 
 If the backup is damaged, unsupported or would exceed 500 games or 16 MiB of PGN, the merge is canceled. The current board, history and settings stay on the device. For a chess app that reads PGN, use **Export PGN** in a game preview.
 
