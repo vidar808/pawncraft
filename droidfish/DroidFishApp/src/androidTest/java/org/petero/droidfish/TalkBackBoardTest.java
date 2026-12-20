@@ -740,7 +740,9 @@ public class TalkBackBoardTest extends BoardTestFixture {
         } catch (TimeoutException e) {
             throw new AssertionError("Exploration did not end for " + label + " in window " + window, e);
         }
-        sleepUntil(release + ViewConfiguration.getDoubleTapTimeout() + 50);
+        // Binder and the accessibility service can take most of a tap interval
+        // to report the lift. Start the full quiet period after that report.
+        SystemClock.sleep(ViewConfiguration.getDoubleTapTimeout() + 50);
         awaitExploration(window, bounds, label);
         trace("Verified focus on " + label + " in " + window + " after exploration");
     }
