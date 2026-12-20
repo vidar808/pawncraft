@@ -15,6 +15,7 @@ import uuid
 
 from qa import run
 from qa.android import emulators as emu
+from qa.android.capability_support import PACKAGE
 
 TARGETS = (("droidfish_test", 34, 4096), ("df_api36_16k", 36, 16384))
 EVIDENCE = Path("/mnt/g/pwncraft/evidence")
@@ -30,9 +31,13 @@ def storage(label):
                     "--local-gib", "2"], check=True)
 
 
+def emulators():
+    return {line.split()[0] for line in output(emu.ADB(), "devices").splitlines()
+            if line.startswith("emulator-")}
+
+
 def require_idle():
-    devices = output(emu.ADB(), "devices").splitlines()
-    if any(line.startswith("emulator-") for line in devices):
+    if emulators():
         raise RuntimeError("Another emulator is registered with adb. Leave it to its owner.")
 
 
@@ -93,17 +98,41 @@ def device(target, directory, log):
         raise TimeoutError(f"{name} failed to boot")
     finally:
         run.terminate_group(proc)
+        # adb may still list a stopped process as offline for a moment.
+        deadline = time.monotonic() + 15
+        while emu.serial(key) in emulators():
+            if time.monotonic() >= deadline:
+                raise TimeoutError(f"adb still lists {emu.serial(key)} after shutdown")
+            time.sleep(0.5)
+
+
+def verify_install(serial, destination):
+    report = json.loads((destination / "report.json").read_text())
+    build = next(s for s in report["suites"] if s["id"] == "android-build")
+    installed = {}
+    for package in (PACKAGE, PACKAGE + ".test"):
+        path = output(emu.ADB(), "-s", serial, "shell", "pm", "path", package)
+        if not re.fullmatch(r"package:/[a-zA-Z0-9_.=/~+-]+[.]apk", path):
+            raise RuntimeError(f"Expected a single APK for {package}")
+        installed[package] = output(emu.ADB(), "-s", serial, "shell", "sha256sum",
+                                    path.removeprefix("package:")).split()[0]
+    (destination / "installed.json").write_text(json.dumps(installed, indent=2) + "\n")
+    if sorted(installed.values()) != sorted(build["artifacts"].values()):
+        raise RuntimeError(f"Installed APKs differ from the build for {serial}")
 
 
 def regression(source, ref, serial, destination):
     command = [sys.executable, "-B", "qa/run.py", "--profile", "android", "--strict",
                "--source-ref", ref, "--device", serial, "--output", str(destination),
                "--suite", "android-build", "--suite", "android-talkback", "--suite", "android-reliability"]
-    proc = subprocess.Popen(command, cwd=source, env=dict(os.environ, ANDROID_SERIAL=serial),
-                            start_new_session=True)
+    env = dict(os.environ, ANDROID_SERIAL=serial, TMPDIR=str(source.parent),
+               TMP=str(source.parent), TEMP=str(source.parent))
+    env["PATH"] = str(Path(emu.ADB()).parent) + os.pathsep + env["PATH"]
+    proc = subprocess.Popen(command, cwd=source, env=env, start_new_session=True)
     try:
         if proc.wait():
             raise RuntimeError(f"Failed regression on {serial}, see {destination}")
+        verify_install(serial, destination)
     finally:
         if proc.poll() is None:
             # qa/run.py owns separate suite process groups. Let its finally blocks run.
@@ -119,6 +148,8 @@ def matrix(ref, common, root, results, label):
     subprocess.run(["git", "clone", "--quiet", "--shared", "--no-checkout", "--config",
                     f"lfs.storage={common / 'lfs'}", str(common), str(source)], check=True)
     subprocess.run(["git", "checkout", "--quiet", "--detach", ref], cwd=source, check=True)
+    if output("git", "-C", str(source), "rev-parse", "HEAD") != ref:
+        raise RuntimeError("Unexpected checkout in scratch")
     for index, target in enumerate(TARGETS):
         if index:
             storage(label)
@@ -138,15 +169,18 @@ def execute(ref, common, scratch):
     try:
         storage(label)
         require_idle()
-        results.mkdir()
+        results.mkdir(parents=True)
         print(f"Evidence {results}", flush=True)
-        status = dict(source=ref, status="failed")
+        status = dict(source=ref, status="failed", scratch=str(scratch))
         try:
             with tempfile.TemporaryDirectory(dir=scratch) as root:
                 matrix(ref, common, Path(root), results, label)
             status["status"] = "passed"
         except KeyboardInterrupt:
             status["status"] = "interrupted"
+            raise
+        except Exception as error:
+            status["error"] = str(error)
             raise
         finally:
             (results / "summary.json").write_text(json.dumps(status, indent=2) + "\n")
@@ -162,13 +196,16 @@ def main():
     scratch = Path(os.environ.get("PAWNCRAFT_SCRATCH", "")).resolve()
     if scratch.parent != MANAGED or not re.fullmatch("[0-9a-f]{32}", scratch.name):
         parser.error("Use pawncraft-scratch run -- python3 -B -m qa.android.serial_regression")
-    if (not re.fullmatch("[0-9a-f]{40}", ref) or output("git", "rev-parse", "HEAD") != ref
+    if (Path.cwd() != run.ROOT or not re.fullmatch("[0-9a-f]{40}", ref) or output("git", "rev-parse", "HEAD") != ref
             or output("git", "status", "--porcelain", "--", "qa")):
         parser.error("Run from the pinned checkout with clean QA sources")
     common = Path(output("git", "rev-parse", "--path-format=absolute", "--git-common-dir"))
     fd = os.open(common, os.O_RDONLY | os.O_DIRECTORY)
     try:
-        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            parser.error("Another serial regression is running in this repository")
         execute(ref, common, scratch)
     finally:
         os.close(fd)

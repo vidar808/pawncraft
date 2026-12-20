@@ -46,6 +46,20 @@ Select a bounded subset with repeated `--suite`. Android child suites require a 
 .venv-qa/bin/python qa/run.py --suite android-build --suite android-core --device emulator-5580 --strict
 ```
 
+## Managed sequential Android checks
+
+On the Ubuntu-Restored CHESS host, use this focused replay after changing pairing, the game library, backup or TalkBack gestures. Run from the project root on the commit being tested. The host needs `pawncraft-scratch`, KVM, Git LFS with the model available locally, the prepared offline Android build environment and the two installed Google APIs images below. Leave other agents' emulators alone and wait for an idle host.
+
+```bash
+pawncraft-scratch run -- python3 -B -m qa.android.serial_regression --source-ref "$(git rev-parse HEAD)"
+```
+
+The runner checks for a clean QA directory and a matching full commit ID. It builds in a temporary checkout on G, boots a fresh API 34 emulator (4 KiB pages), then shuts it down and removes it before starting API 36 (16 KiB pages). The image and port settings come from `droidfish_test` and `df_api36_16k` in the matrix below. Each strict `qa/run.py` invocation selects `android-build`, `android-talkback` (7 methods) and `android-reliability` (11 pairing, 9 library and 6 backup methods). The second build can reuse the first build's intermediates within this run. The focused selection leaves the full profiles and physical phone checks separate.
+
+The command checks a 20 GiB scratch and 2 GiB local budget before each target. Other jobs can still consume space after a check. A failed check or device stops the sequence. A normal exit, test failure or Ctrl+C removes the temporary checkout, build and AVD and records `finish`. After a host crash, use `pawncraft-scratch status` and preview `pawncraft-scratch clean` for registered leftovers. Never delete shared temporary files by pattern.
+
+Keep the printed `/mnt/g/pwncraft/evidence/serial-…` directory with the issue record. Each attempt gets a fresh path with a summary, device details, logs, QA reports, APK hashes and method receipts as available. These records do not auto-expire. Report their measured size and the storage label. Require a zero exit and both device reports to claim success. A partial run or a later retry cannot replace an earlier result.
+
 ## Emulator matrix
 
 `qa/android/emulators.py` runs the whole instrumentation suite on several Android versions at once. Each emulator has a fixed port, so serials are stable:
@@ -135,6 +149,7 @@ The following suites each install the two APKs once. Each group starts its own i
 | `android-connections` | Server list (3), connection checks (5), board recovery (13), silent connections (4), force move and older servers (3), pairing by code (11) | 180 | 1140 | 1170 |
 | `android-ui` | Board, menus and animation (19), game library (9), backup (6), organization and batch actions (13), statistics (8), replay and move history (4), checkpoints (5), save ownership (4), history and recovery (18), editing (9), headers (6), final mate line (1) | 120 | 1500 | 1530 |
 | `android-talkback` (opt-in) | Board, rotation and editing (1), rotation focus (4), fixed header result (1), opening book (1) | 120 | 540 | 570 |
+| `android-reliability` (opt-in) | Pairing (11), game library (9), backup (6) | 180 | 600 | 630 |
 
 Open `*.receipt.json` for the case list, APK hashes, serial, group timings and outcome. Configuration uses the prefix `android-configuration`. Each command appends to `*.instrumentation.txt` under its group name. The receipt and device JUnit file record the cases completed so far. A missing, repeated, skipped or failed method, an incomplete total or a deadline stops the suite. A partial receipt remains a failure even when the cases that finished passed. Keep failed artifacts and use a new output directory for any repeat.
 

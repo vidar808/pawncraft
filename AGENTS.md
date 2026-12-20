@@ -1,5 +1,7 @@
 # DroidFish development
 
+On Ubuntu-Restored, use the [managed sequential Android checks](qa/README.md#managed-sequential-android-checks) for pairing, library and TalkBack regressions. Before other builds, QA batches or worktrees in the shared CHESS repository, follow the local `pawncraft-storage` skill. Check the budget with `pawncraft-scratch check`, run in managed storage on G, then `pawncraft-scratch finish` even on failure. Report retained paths and sizes.
+
 For Android UI changes, follow the [mobile UI review](qa/mobile-ux.md) before editing and record the result on the issue or PR before integration. Include the compact layout and any untested cases.
 
 This repository contains the DroidFish Android fork, its bundled engines and the Python UCI server/relay. Other chess projects on the machine are outside scope.
