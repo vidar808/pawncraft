@@ -11,6 +11,10 @@ import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[2]
 PACKAGE = "app.pawncraft"
+APK_PATHS = {
+    PACKAGE: "droidfish/DroidFishApp/build/outputs/apk/debug/DroidFishApp-debug.apk",
+    PACKAGE + ".test": "droidfish/DroidFishApp/build/outputs/apk/androidTest/debug/DroidFishApp-debug-androidTest.apk",
+}
 RUNNER = PACKAGE + ".test/org.petero.droidfish.DroidFishTestRunner"
 
 
@@ -32,8 +36,7 @@ def install():
         if line.strip().startswith("mCurrentFocus=") and "Application Not Responding:" in line:
             raise AssertionError("Emulator window reports an app is not responding. "
                                  "Preserve diagnostics and check the disposable emulator.")
-    paths = [ROOT / "droidfish/DroidFishApp/build/outputs/apk/debug/DroidFishApp-debug.apk",
-             ROOT / "droidfish/DroidFishApp/build/outputs/apk/androidTest/debug/DroidFishApp-debug-androidTest.apk"]
+    paths = [ROOT / path for path in APK_PATHS.values()]
     api = int(adb("shell", "getprop", "ro.build.version.sdk").stdout.strip() or 0)
     for path in paths:
         assert path.is_file(), f"Build current app/test APK first: {path}"

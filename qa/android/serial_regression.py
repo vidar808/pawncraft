@@ -15,7 +15,7 @@ import uuid
 
 from qa import run
 from qa.android import emulators as emu
-from qa.android.capability_support import PACKAGE
+from qa.android.capability_support import APK_PATHS
 
 TARGETS = (("droidfish_test", 34, 4096), ("df_api36_16k", 36, 16384))
 EVIDENCE = Path("/mnt/g/pwncraft/evidence")
@@ -97,27 +97,37 @@ def device(target, directory, log):
             time.sleep(2)
         raise TimeoutError(f"{name} failed to boot")
     finally:
-        run.terminate_group(proc)
-        # adb may still list a stopped process as offline for a moment.
-        deadline = time.monotonic() + 15
-        while emu.serial(key) in emulators():
-            if time.monotonic() >= deadline:
-                raise TimeoutError(f"adb still lists {emu.serial(key)} after shutdown")
-            time.sleep(0.5)
+        original = sys.exception()
+        try:
+            stop_device(proc, emu.serial(key))
+        except Exception as error:
+            if original is None:
+                raise
+            original.add_note(f"Emulator cleanup also failed: {error}")
+
+
+def stop_device(proc, serial):
+    run.terminate_group(proc)
+    # adb may still list a stopped process as offline for a moment.
+    deadline = time.monotonic() + 15
+    while serial in emulators():
+        if time.monotonic() >= deadline:
+            raise TimeoutError(f"adb still lists {serial} after shutdown")
+        time.sleep(0.5)
 
 
 def verify_install(serial, destination):
     report = json.loads((destination / "report.json").read_text())
     build = next(s for s in report["suites"] if s["id"] == "android-build")
     installed = {}
-    for package in (PACKAGE, PACKAGE + ".test"):
+    for package in APK_PATHS:
         path = output(emu.ADB(), "-s", serial, "shell", "pm", "path", package)
         if not re.fullmatch(r"package:/[a-zA-Z0-9_.=/~+-]+[.]apk", path):
             raise RuntimeError(f"Expected a single APK for {package}")
         installed[package] = output(emu.ADB(), "-s", serial, "shell", "sha256sum",
                                     path.removeprefix("package:")).split()[0]
     (destination / "installed.json").write_text(json.dumps(installed, indent=2) + "\n")
-    if sorted(installed.values()) != sorted(build["artifacts"].values()):
+    if {APK_PATHS[pkg]: digest for pkg, digest in installed.items()} != build["artifacts"]:
         raise RuntimeError(f"Installed APKs differ from the build for {serial}")
 
 
@@ -176,11 +186,12 @@ def execute(ref, common, scratch):
             with tempfile.TemporaryDirectory(dir=scratch) as root:
                 matrix(ref, common, Path(root), results, label)
             status["status"] = "passed"
-        except KeyboardInterrupt:
-            status["status"] = "interrupted"
-            raise
-        except Exception as error:
-            status["error"] = str(error)
+        except (Exception, KeyboardInterrupt) as error:
+            if isinstance(error, KeyboardInterrupt):
+                status["status"] = "interrupted"
+            status["error"] = str(error) or type(error).__name__
+            if hasattr(error, "__notes__"):
+                status["notes"] = error.__notes__
             raise
         finally:
             (results / "summary.json").write_text(json.dumps(status, indent=2) + "\n")

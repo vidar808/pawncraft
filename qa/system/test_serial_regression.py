@@ -47,10 +47,11 @@ def test_preflight_never_starts_a_build_or_emulator(host, monkeypatch, reason):
     assert [c[1] for c in host.calls] == (["check", "finish"] if reason == "busy" else ["finish"])
 
 
-@pytest.mark.parametrize(("error", "status"), [
-    (None, "passed"), (RuntimeError, "failed"), (KeyboardInterrupt, "interrupted"),
+@pytest.mark.parametrize(("error", "status", "shutdown_error"), [
+    (None, "passed", False), (RuntimeError, "failed", False), (KeyboardInterrupt, "interrupted", False),
+    (None, "failed", True), (KeyboardInterrupt, "interrupted", True),
 ])
-def test_dispose_before_next_target_and_keep_evidence(host, monkeypatch, error, status):
+def test_dispose_before_next_target_and_keep_evidence(host, monkeypatch, error, status, shutdown_error):
     owned = []
     stopped = []
     visited = []
@@ -73,21 +74,29 @@ def test_dispose_before_next_target_and_keep_evidence(host, monkeypatch, error, 
     monkeypatch.setattr(serial.subprocess, "Popen", launch)
     monkeypatch.setattr(serial.emu, "ready", lambda key: True)
     monkeypatch.setattr(serial, "identify", lambda t, name: dict(serial=serial.emu.serial(t[0])))
-    monkeypatch.setattr(serial.run, "terminate_group", lambda proc: stopped.append(owned.pop()))
+
+    def terminate(proc):
+        stopped.append(owned.pop())
+        if shutdown_error:
+            raise TimeoutError("stop timed out")
+
+    monkeypatch.setattr(serial.run, "terminate_group", terminate)
     monkeypatch.setattr(serial, "regression", suite)
     args = ("sha", Path("common"), host.scratch)
-    if error:
-        with pytest.raises(error):
+    if error or shutdown_error:
+        with pytest.raises(error or TimeoutError):
             serial.execute(*args)
     else:
         serial.execute(*args)
-    assert visited == (["emulator-5580"] if error else ["emulator-5580", "emulator-5568"])
+    assert visited == (["emulator-5580"] if error or shutdown_error else ["emulator-5580", "emulator-5568"])
     assert len(stopped) == len(visited) and not owned
     assert not list(host.scratch.iterdir())
     result, = host.evidence.iterdir()
     summary = json.loads((result / "summary.json").read_text())
     assert summary["source"] == "sha" and summary["status"] == status
     assert summary["scratch"] == str(host.scratch)
+    if shutdown_error and error:
+        assert summary["notes"] == ["Emulator cleanup also failed: stop timed out"]
     assert (result / "droidfish_test/log").read_text() == "retained"
     assert host.calls[-1] == ["pawncraft-scratch", "finish", result.name]
     assert sum(c[1] == "check" for c in host.calls) == len(visited)
@@ -105,9 +114,11 @@ def test_wrong_avd_or_page_size_is_rejected_before_settings_change(monkeypatch, 
         serial.identify(serial.TARGETS[1], "owned")
 
 
-@pytest.mark.parametrize("mismatch", [False, True])
+@pytest.mark.parametrize("mismatch", [None, "changed", "swapped"])
 def test_compare_on_device_digests_with_build(host, monkeypatch, mismatch):
-    artifacts = {"debug.apk": "app", "debug-androidTest.apk": "test"}
+    artifacts = {serial.APK_PATHS["app.pawncraft"]: "app", serial.APK_PATHS["app.pawncraft.test"]: "test"}
+    if mismatch == "swapped":
+        artifacts = dict(zip(artifacts, ["test", "app"]))
     report = dict(suites=[dict(id="android-build", artifacts=artifacts)])
     (host.evidence / "report.json").write_text(json.dumps(report))
 
@@ -116,7 +127,7 @@ def test_compare_on_device_digests_with_build(host, monkeypatch, mismatch):
             return "package:/data/app/~~folder==/" + args[-1] + "-sample==/base.apk"
         if ".test-" in args[-1]:
             return "test  base.apk"
-        return "changed  base.apk" if mismatch else "app  base.apk"
+        return "changed  base.apk" if mismatch == "changed" else "app  base.apk"
 
     monkeypatch.setattr(serial, "output", read)
     if mismatch:
