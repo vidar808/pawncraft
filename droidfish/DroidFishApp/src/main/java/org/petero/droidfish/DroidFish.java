@@ -938,6 +938,12 @@ public class DroidFish extends AppCompatActivity
         }
         test.setOnClickListener(v -> testConnection(ctrl.getEngine(), false));
         moveList = findViewById(R.id.moveList);
+        View history = findViewById(R.id.portrait_history);
+        if (history != null) {
+            // Don't expose a sliver of a move as a touch or accessibility target.
+            history.addOnLayoutChangeListener((v, l, t, r, b, oldL, oldT, oldR, oldB) ->
+                    v.setVisibility(b - t < moveList.getLineHeight() ? View.INVISIBLE : View.VISIBLE));
+        }
         thinkingScroll = findViewById(R.id.scrollViewBot);
         thinking = findViewById(R.id.thinking);
         evalBar = findViewById(R.id.evalBar);
@@ -1084,20 +1090,17 @@ public class DroidFish extends AppCompatActivity
         if (result == GameStateStore.Result.SAVED) return;
         int message = result == GameStateStore.Result.BACKUP
                 ? R.string.game_recovery_copy : R.string.game_recovery_failed;
-        View side = findViewById(R.id.play_side_panel);
-        Snackbar warning = Snackbar.make(side != null ? side : findViewById(R.id.main),
-                message, Snackbar.LENGTH_INDEFINITE);
+        View panel = findViewById(R.id.portrait_save_panel);
+        if (panel == null) panel = findViewById(R.id.play_side_panel);
+        Snackbar warning = Snackbar.make(panel, message, Snackbar.LENGTH_INDEFINITE);
         saveWarning = warning;
         TextView text = warning.getView().findViewById(com.google.android.material.R.id.snackbar_text);
-        text.setMaxLines(side != null ? Integer.MAX_VALUE : 5);
-        if (side != null) {
-            // The host already ends above the navigation bar.
-            warning.setGestureInsetBottomIgnored(true);
-            // CoordinatorLayout normally enables swipe dismissal. Keep Retry until the save resolves.
-            warning.setBehavior(new Snackbar.Behavior() {
-                @Override public boolean canSwipeDismissView(View view) { return false; }
-            });
-        }
+        text.setMaxLines(Integer.MAX_VALUE);
+        // Both hosts end above the navigation bar. Keep Retry until the save resolves.
+        warning.setGestureInsetBottomIgnored(true);
+        warning.setBehavior(new Snackbar.Behavior() {
+            @Override public boolean canSwipeDismissView(View view) { return false; }
+        });
         warning.setAction(R.string.retry_game_save, v -> {
             // A click can arrive after a replacement or a layout rebuild.
             // Include any edits made since the failure in this same game.

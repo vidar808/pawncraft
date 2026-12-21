@@ -37,9 +37,11 @@
 
         <view
             class="org.petero.droidfish.view.MyRelativeLayout"
+            android:id="@+id/portrait_history"
             android:orientation="vertical"
             android:layout_width="fill_parent"
-            android:layout_height="fill_parent">
+            android:layout_height="0dp"
+            android:layout_weight="1">
 
             <ScrollView
                 android:id="@+id/scrollView"
@@ -74,6 +76,12 @@
                     android:textSize="12sp" />
             </view>
         </view>
+
+        <!-- Empty between failures. Give Retry its own row below the play controls. -->
+        <androidx.coordinatorlayout.widget.CoordinatorLayout
+            android:id="@+id/portrait_save_panel"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
     </LinearLayout>
 
     <include layout="@layout/left_drawer" />

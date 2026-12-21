@@ -66,29 +66,35 @@ public class TalkBackBoardTest extends BoardTestFixture {
         withTalkBack(() -> {
             if (activity.getResources().getConfiguration().orientation == Configuration.ORIENTATION_PORTRAIT)
                 rotateActivity();
-            main(() -> {
-                GameSaveQueue saves = new androidx.lifecycle.ViewModelProvider(activity).get(GameViewModel.class).saves;
-                // A null snapshot fails before either storage location is touched.
-                saves.save(new GameStateStore(preferences, new ObjectCache(activity),
-                        new java.io.File(activity.getCacheDir(), "unused")), null);
-            });
-            awaitRetry(true);
-            int window = windowId(board);
-            explore(window, cellBounds(board, sq("b1")), "b1,");
-            Rect bounds = new Rect();
-            String[] label = new String[1];
-            main(() -> {
-                View retry = activity.findViewById(com.google.android.material.R.id.snackbar_action);
-                AccessibilityNodeInfo node = retry.createAccessibilityNodeInfo();
-                node.getBoundsInScreen(bounds);
-                label[0] = node.getText().toString();
-                node.recycle();
-            });
-            explore(window, bounds, label[0]);
-            activate(bounds, label[0]);
-            awaitRetry(false);
-            trace("TalkBack activated Retry from the landscape board");
+            exploreAndRetry();
+            rotateActivity();
+            exploreAndRetry();
         });
+    }
+
+    private void exploreAndRetry() {
+        main(() -> {
+            GameSaveQueue saves = new androidx.lifecycle.ViewModelProvider(activity).get(GameViewModel.class).saves;
+            // A null snapshot fails before either storage location is touched.
+            saves.save(new GameStateStore(preferences, new ObjectCache(activity),
+                    new java.io.File(activity.getCacheDir(), "unused")), null);
+        });
+        awaitRetry(true);
+        int window = windowId(board);
+        explore(window, cellBounds(board, sq("b1")), "b1,");
+        Rect bounds = new Rect();
+        String[] label = new String[1];
+        main(() -> {
+            View retry = activity.findViewById(com.google.android.material.R.id.snackbar_action);
+            AccessibilityNodeInfo node = retry.createAccessibilityNodeInfo();
+            node.getBoundsInScreen(bounds);
+            label[0] = node.getText().toString();
+            node.recycle();
+        });
+        explore(window, bounds, label[0]);
+        activate(bounds, label[0]);
+        awaitRetry(false);
+        trace("TalkBack activated Retry in orientation " + activity.getResources().getConfiguration().orientation);
     }
 
     private void awaitRetry(boolean visible) {

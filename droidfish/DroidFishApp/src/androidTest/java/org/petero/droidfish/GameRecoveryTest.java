@@ -310,17 +310,27 @@ public class GameRecoveryTest extends BoardTestFixture {
         }, Press.FINGER));
     }
 
-    private void checkLandscapeWarning(int message) {
+    private void checkWarning(int message, int panelId) {
         awaitSaveWarning(message);
         main(() -> {
             TextView text = activity.findViewById(com.google.android.material.R.id.snackbar_text);
             View action = activity.findViewById(com.google.android.material.R.id.snackbar_action);
             Rect panel = new Rect(), playingArea = new Rect();
-            View side = activity.findViewById(R.id.play_side_panel);
-            assertNotNull(side);
-            assertTrue(TestWindows.visibleBounds(side, panel));
+            View host = activity.findViewById(panelId);
+            assertNotNull(host);
+            assertTrue(TestWindows.visibleBounds(host, panel));
             assertTrue(TestWindows.visibleBounds(board, playingArea));
             assertFalse(Rect.intersects(panel, playingArea));
+            assertTrue(playingArea.width() > 0 && playingArea.height() > 0);
+            if (panelId == R.id.portrait_save_panel) {
+                for (int id : new int[]{R.id.buttons, R.id.turnRow, R.id.status}) {
+                    View control = activity.findViewById(id);
+                    Rect bounds = new Rect();
+                    assertTrue(isCompletelyDisplayed().matches(control));
+                    assertTrue(TestWindows.visibleBounds(control, bounds));
+                    assertTrue(bounds.bottom <= panel.top);
+                }
+            }
             Rect messageBounds = new Rect(), retryBounds = new Rect();
             assertTrue(TestWindows.visibleBounds(text, messageBounds) && panel.contains(messageBounds));
             assertTrue(TestWindows.visibleBounds(action, retryBounds) && panel.contains(retryBounds));
@@ -333,15 +343,43 @@ public class GameRecoveryTest extends BoardTestFixture {
         });
     }
 
-    @Test public void landscapeWarningsLeaveBothHomeRanksPlayable() throws Exception {
-        main(() -> activity.setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE));
+    private void requestOrientation(int orientation) {
+        main(() -> activity.setRequestedOrientation(orientation == Configuration.ORIENTATION_PORTRAIT
+                ? ActivityInfo.SCREEN_ORIENTATION_PORTRAIT : ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE));
         long deadline = SystemClock.uptimeMillis() + 10000;
-        while (activity.getResources().getConfiguration().orientation != Configuration.ORIENTATION_LANDSCAPE
+        while (activity.getResources().getConfiguration().orientation != orientation
                 && SystemClock.uptimeMillis() < deadline)
             SystemClock.sleep(50);
         instrumentation.waitForIdleSync();
         TestWindows.awaitFocus(instrumentation, activity);
-        assertEquals(Configuration.ORIENTATION_LANDSCAPE, activity.getResources().getConfiguration().orientation);
+        assertEquals(orientation, activity.getResources().getConfiguration().orientation);
+    }
+
+    @Test public void portraitWarningsLeaveTurnAndToolbarReachable() throws Exception {
+        requestOrientation(Configuration.ORIENTATION_PORTRAIT);
+        exerciseWarnings(R.id.portrait_save_panel);
+        onView(withId(R.id.flipButton)).perform(click());
+        main(() -> assertTrue(board.flipped));
+        checkWarning(R.string.game_recovery_failed, R.id.portrait_save_panel);
+        retryCurrentGame();
+    }
+
+    @Test public void landscapeWarningsLeaveBothHomeRanksPlayable() throws Exception {
+        requestOrientation(Configuration.ORIENTATION_LANDSCAPE);
+        exerciseWarnings(R.id.play_side_panel);
+        main(() -> {
+            preferences.edit().putBoolean("leftHanded", true).apply();
+            rebuildBoard();
+            board.setFlipped(true);
+        });
+        checkWarning(R.string.game_recovery_failed, R.id.play_side_panel);
+        tapSquare("b8");
+        tapSquare("c6");
+        main(() -> assertEquals(Piece.BKNIGHT, board.pos.getPiece(sq("c6"))));
+        retryCurrentGame();
+    }
+
+    private void exerciseWarnings(int panelId) throws Exception {
         GameStateStore failing = unwritablePreferences(backup);
         main(() -> {
             preferences.edit().putBoolean("leftHanded", false).apply();
@@ -349,26 +387,16 @@ public class GameRecoveryTest extends BoardTestFixture {
             move("e2e4");
             saves(activity).save(failing, activity.ctrl.toByteArray());
         });
-        checkLandscapeWarning(R.string.game_recovery_copy);
+        checkWarning(R.string.game_recovery_copy, panelId);
         assertTrue(backup.delete());
         main(() -> {
             move("e7e5");
             saves(activity).save(failing, null);
         });
-        checkLandscapeWarning(R.string.game_recovery_failed);
+        checkWarning(R.string.game_recovery_failed, panelId);
         tapSquare("b1");
         tapSquare("c3");
-        main(() -> {
-            assertEquals(Piece.WKNIGHT, board.pos.getPiece(sq("c3")));
-            preferences.edit().putBoolean("leftHanded", true).apply();
-            rebuildBoard();
-            board.setFlipped(true);
-        });
-        checkLandscapeWarning(R.string.game_recovery_failed);
-        tapSquare("b8");
-        tapSquare("c6");
-        main(() -> assertEquals(Piece.BKNIGHT, board.pos.getPiece(sq("c6"))));
-        retryCurrentGame();
+        main(() -> assertEquals(Piece.WKNIGHT, board.pos.getPiece(sq("c3"))));
     }
 
     private static GameSaveQueue saves(DroidFish board) {
