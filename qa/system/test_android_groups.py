@@ -159,7 +159,7 @@ def test_overlapping_groups_rejected_before_install():
     ("android-ui", ui, 103),
     ("android-connections", connections, 39),
     ("android-gameplay-configuration", configuration, 21),
-    ("android-talkback", talkback, 7),
+    ("android-talkback", talkback, 8),
     ("android-reliability", reliability, 26),
 ])
 def test_android_suite_coverage_and_deadlines(suite, module, methods):

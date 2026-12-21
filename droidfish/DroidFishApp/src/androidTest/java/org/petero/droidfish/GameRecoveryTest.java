@@ -321,10 +321,15 @@ public class GameRecoveryTest extends BoardTestFixture {
             assertTrue(TestWindows.visibleBounds(side, panel));
             assertTrue(TestWindows.visibleBounds(board, playingArea));
             assertFalse(Rect.intersects(panel, playingArea));
+            Rect messageBounds = new Rect(), retryBounds = new Rect();
+            assertTrue(TestWindows.visibleBounds(text, messageBounds) && panel.contains(messageBounds));
+            assertTrue(TestWindows.visibleBounds(action, retryBounds) && panel.contains(retryBounds));
+            assertFalse(Rect.intersects(messageBounds, retryBounds));
             assertTrue(isCompletelyDisplayed().matches(text));
             assertEquals(0, text.getLayout().getEllipsisCount(text.getLineCount() - 1));
             assertTrue(action.isFocusable() && action.isClickable());
-            assertTrue(action.getHeight() >= Math.round(48 * action.getResources().getDisplayMetrics().density));
+            int target = Math.round(48 * action.getResources().getDisplayMetrics().density);
+            assertTrue(retryBounds.width() >= target && retryBounds.height() >= target);
         });
     }
 
@@ -336,6 +341,7 @@ public class GameRecoveryTest extends BoardTestFixture {
             SystemClock.sleep(50);
         instrumentation.waitForIdleSync();
         TestWindows.awaitFocus(instrumentation, activity);
+        assertEquals(Configuration.ORIENTATION_LANDSCAPE, activity.getResources().getConfiguration().orientation);
         GameStateStore failing = unwritablePreferences(backup);
         main(() -> {
             preferences.edit().putBoolean("leftHanded", false).apply();

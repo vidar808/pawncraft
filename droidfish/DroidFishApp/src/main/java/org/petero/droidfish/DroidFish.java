@@ -1091,6 +1091,8 @@ public class DroidFish extends AppCompatActivity
         TextView text = warning.getView().findViewById(com.google.android.material.R.id.snackbar_text);
         text.setMaxLines(side != null ? Integer.MAX_VALUE : 5);
         if (side != null) {
+            // The host already ends above the navigation bar.
+            warning.setGestureInsetBottomIgnored(true);
             // CoordinatorLayout normally enables swipe dismissal. Keep Retry until the save resolves.
             warning.setBehavior(new Snackbar.Behavior() {
                 @Override public boolean canSwipeDismissView(View view) { return false; }

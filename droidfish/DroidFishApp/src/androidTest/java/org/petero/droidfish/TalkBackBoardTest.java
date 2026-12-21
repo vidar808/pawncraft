@@ -62,6 +62,50 @@ public class TalkBackBoardTest extends BoardTestFixture {
         });
     }
 
+    @Test public void talkBackCanReachHomeRankAndRetry() throws Exception {
+        withTalkBack(() -> {
+            if (activity.getResources().getConfiguration().orientation == Configuration.ORIENTATION_PORTRAIT)
+                rotateActivity();
+            main(() -> {
+                GameSaveQueue saves = new androidx.lifecycle.ViewModelProvider(activity).get(GameViewModel.class).saves;
+                // A null snapshot fails before either storage location is touched.
+                saves.save(new GameStateStore(preferences, new ObjectCache(activity),
+                        new java.io.File(activity.getCacheDir(), "unused")), null);
+            });
+            awaitRetry(true);
+            int window = windowId(board);
+            explore(window, cellBounds(board, sq("b1")), "b1,");
+            Rect bounds = new Rect();
+            String[] label = new String[1];
+            main(() -> {
+                View retry = activity.findViewById(com.google.android.material.R.id.snackbar_action);
+                AccessibilityNodeInfo node = retry.createAccessibilityNodeInfo();
+                node.getBoundsInScreen(bounds);
+                label[0] = node.getText().toString();
+                node.recycle();
+            });
+            explore(window, bounds, label[0]);
+            activate(bounds, label[0]);
+            awaitRetry(false);
+            trace("TalkBack activated Retry from the landscape board");
+        });
+    }
+
+    private void awaitRetry(boolean visible) {
+        long deadline = SystemClock.uptimeMillis() + 5000;
+        boolean[] ready = new boolean[1];
+        do {
+            main(() -> {
+                View action = activity.findViewById(com.google.android.material.R.id.snackbar_action);
+                ready[0] = visible ? action != null && action.isShown() && action.getHeight() > 0
+                        : action == null;
+            });
+            if (ready[0]) return;
+            SystemClock.sleep(50);
+        } while (SystemClock.uptimeMillis() < deadline);
+        fail("Expected Retry visibility " + visible);
+    }
+
     @Test public void talkBackKeepsDestinationSeparateFromSelection() throws Exception {
         withTalkBack(() -> {
             main(() -> {
