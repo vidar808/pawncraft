@@ -1,5 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="online_age_title">How old are you?</string>
+    <string name="online_age">Age in years</string>
+    <string name="online_age_details">Your age is checked on this device and then discarded.</string>
+    <string name="online_age_error">Enter your age in years</string>
+    <string name="online_continue">Continue</string>
+    <string name="online_offline">Online features are unavailable. You can still play, analyze and study offline.</string>
+    <string name="online_enable">Enable</string>
+    <string name="online_openings">Online openings</string>
+    <string name="online_servers">Remote engines</string>
+    <string name="online_openings_details">Lichess receives positions, search filters, player searches, your IP address and your saved API token for opening statistics. Lookups may repeat as moves change. This choice applies to this Android user until you turn off online access in Settings.</string>
+    <string name="online_servers_details">Pairing and connection tests contact the servers you choose. Servers receive login details, positions, moves and settings. Relays see your IP address and session ID. Use trusted servers. This choice applies to this Android user until you turn off online access in Settings.</string>
+    <string name="online_off">Turn off online access</string>
+    <string name="online_off_hint">Stop Lichess and remote engine access for this Android user. Saved settings and games stay on this device.</string>
+    <string name="online_save_failed">Could not save your choice. Check device storage.</string>
+    <string name="qr_scanner_unavailable">Camera scanner unavailable. Use a pairing code or connection file.</string>
     <string name="board_empty">empty</string>
     <string name="history_move">Move %1$d, %2$s, %3$s</string>
     <string name="history_variation_start">Start of variation, level %1$d</string>

@@ -827,6 +827,10 @@ public class DroidFish extends AppCompatActivity
      *  Reads JSON, validates format, creates NETE config files for each engine.
      */
     private void handleChessUciImport(Uri data) {
+        OnlineAccess.SERVERS.request(this, () -> importServer(data));
+    }
+
+    private void importServer(Uri data) {
         if (data == null) {
             DroidFishApp.toast(R.string.import_failed, Toast.LENGTH_SHORT);
             return;
@@ -1181,7 +1185,7 @@ public class DroidFish extends AppCompatActivity
         mGambitArrows = settings.getBoolean("gambitArrows", true);
         mEcoHints = getIntSetting("ecoHints", ECO_HINTS_AUTO);
 
-        String engine = settings.getString("engine", "stockfish");
+        String engine = selectedEngine();
         setEngine(engine);
 
         mPonderMode = settings.getBoolean("ponderMode", false);
@@ -1245,7 +1249,8 @@ public class DroidFish extends AppCompatActivity
         bookOptions.userBookOnly = settings.getBoolean("bookUserOnly", false);
         bookOptions.gambitStyle = getIntSetting("bookGambitStyle", 0);
         bookOptions.lichessApiToken = settings.getString("lichessApiToken", "");
-        bookOptions.lichessExplorerEnabled = settings.getBoolean("lichessExplorer", false)
+        bookOptions.lichessExplorerEnabled = OnlineAccess.OPENINGS.allowed()
+                                             && settings.getBoolean("lichessExplorer", false)
                                              && !bookOptions.lichessApiToken.isEmpty();
         bookOptions.lichessExplorerDb = settings.getString("lichessExplorerDb", "masters");
         bookOptions.lichessPlayerName = settings.getString("lichessPlayerName", "");
@@ -1362,6 +1367,13 @@ public class DroidFish extends AppCompatActivity
                "patricia".equals(engine);
     }
 
+    /** A restored profile is not permission to start a connection. Keep the saved choice. */
+    private String selectedEngine() {
+        String engine = settings.getString("engine", "stockfish");
+        return !OnlineAccess.SERVERS.allowed() && EngineUtil.isNetEngine(engine)
+                ? "stockfish" : engine;
+    }
+
     private void setEngine(String engine) {
         if (!storageAvailable() && !isBuiltinEngine(engine) && !isPrivateNetworkEngine(engine))
             engine = "stockfish";
@@ -1423,7 +1435,7 @@ public class DroidFish extends AppCompatActivity
 
     @Override
     public void updateEngineTitle(int elo) {
-        String engine = settings.getString("engine", "stockfish");
+        String engine = selectedEngine();
         setEngineTitle(engine, elo);
     }
 
@@ -1469,7 +1481,7 @@ public class DroidFish extends AppCompatActivity
     private void computeNetEngineID() {
         String id = "";
         try {
-            String engine = settings.getString("engine", "stockfish");
+            String engine = selectedEngine();
             if (EngineUtil.isNetEngine(engine)) {
                 // Any change of the connection settings restarts the engine
                 String[] lines = FileUtil.readFile(engine);
@@ -1906,6 +1918,10 @@ public class DroidFish extends AppCompatActivity
     /** Test all routes to the server of a network engine. If it was just paired and
      *  works, the user can choose to play with it. */
     private void testConnection(String engine, boolean paired) {
+        if (!OnlineAccess.SERVERS.allowed()) {
+            OnlineAccess.SERVERS.request(this, () -> testConnection(engine, paired));
+            return;
+        }
         startActivityForResult(new Intent(this, ConnectionTest.class)
                 .putExtra(ConnectionTest.EXTRA_ENGINE, engine)
                 .putExtra(ConnectionTest.EXTRA_PAIRED, paired)
@@ -3034,13 +3050,17 @@ public class DroidFish extends AppCompatActivity
                 (dialog, item) -> {
                     if ((item < 0) || (item >= nEngines))
                         return;
-                    Editor editor = settings.edit();
                     String engine = ids.get(item);
-                    editor.putString("engine", engine);
-                    editor.apply();
                     dialog.dismiss();
-                    setEngineOptions(false);
-                    setEngine(engine);
+                    Runnable select = () -> {
+                        settings.edit().putString("engine", engine).apply();
+                        setEngineOptions(false);
+                        setEngine(engine);
+                    };
+                    if (EngineUtil.isNetEngine(engine))
+                        OnlineAccess.SERVERS.request(this, select);
+                    else
+                        select.run();
                 });
         builder.setOnCancelListener(dialog -> {
             if (!abortOnCancel)
@@ -3247,7 +3267,7 @@ public class DroidFish extends AppCompatActivity
             return QuickPlayDialog.EloRange.unsupported();
         // Engine not started yet (e.g. two-player mode). The request is clamped
         // to the real range, or ignored, once the engine reports its options.
-        String engine = settings.getString("engine", "stockfish");
+        String engine = selectedEngine();
         switch (engine) {
         case "stockfish": return QuickPlayDialog.EloRange.of(1320, 3190);
         case "rodent4":   return QuickPlayDialog.EloRange.of(800, 2800);
@@ -3618,10 +3638,10 @@ public class DroidFish extends AppCompatActivity
                 setEngineOptions();
                 break;
             case CONFIG_NET_ENGINE_UCI:
-                reShowDialog(NETWORK_ENGINE_UCI_DIALOG);
+                OnlineAccess.SERVERS.request(this, () -> reShowDialog(NETWORK_ENGINE_UCI_DIALOG));
                 break;
             case CONFIG_NET_ENGINE:
-                reShowDialog(NETWORK_ENGINE_DIALOG);
+                OnlineAccess.SERVERS.request(this, () -> reShowDialog(NETWORK_ENGINE_DIALOG));
                 break;
             }
         });
@@ -3630,7 +3650,7 @@ public class DroidFish extends AppCompatActivity
 
     /** Return true if engine UCI options can be set now. */
     private boolean canSetEngineOptions() {
-        String engine = settings.getString("engine", "stockfish");
+        String engine = selectedEngine();
         if (!storageAvailable() && !isBuiltinEngine(engine) && !isPrivateNetworkEngine(engine))
             return false;
         UCIOptions uciOpts = ctrl.getUCIOptions();
@@ -3899,7 +3919,7 @@ public class DroidFish extends AppCompatActivity
             new File(networkEngineToConfig).delete();
 
             // If the active engine was deleted (or one of the associated files), reset
-            String engine = settings.getString("engine", "stockfish");
+            String engine = selectedEngine();
             boolean needReset = engine.equals(networkEngineToConfig);
             if (!needReset) {
                 for (File f : associated) {

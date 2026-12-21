@@ -18,6 +18,7 @@
 
 package org.petero.droidfish.activities;
 
+import org.petero.droidfish.OnlineAccess;
 import org.petero.droidfish.DroidFishApp;
 import org.petero.droidfish.activities.util.EditFilePreference;
 import org.petero.droidfish.book.BookOptions;
@@ -35,6 +36,8 @@ import android.os.Bundle;
 import android.preference.PreferenceActivity;
 import android.preference.PreferenceFragment;
 import android.preference.PreferenceManager;
+import android.preference.Preference;
+import android.preference.PreferenceScreen;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -57,6 +60,8 @@ public class Preferences extends PreferenceActivity {
         public void onCreate(Bundle savedInstanceState) {
             super.onCreate(savedInstanceState);
             addPreferencesFromResource(R.xml.preferences);
+            if (OnlineAccess.applies())
+                configureOnlineAccess();
             findPreference("bookFile").setOnPreferenceClickListener(pref -> {
                 AlertDialog chooser = new BookChooser(getActivity()).create(false, this::updateBook);
                 chooser.setOnCancelListener(d -> updateBook());
@@ -78,6 +83,46 @@ public class Preferences extends PreferenceActivity {
                 getPreferenceManager().getSharedPreferences().edit().putString("bookFile", path).apply();
                 return true;
             });
+        }
+
+        private void configureOnlineAccess() {
+            Preference off = new Preference(getActivity());
+            off.setTitle(R.string.online_off);
+            off.setSummary(R.string.online_off_hint);
+            off.setOnPreferenceClickListener(pref -> {
+                if (OnlineAccess.turnOff(getActivity()))
+                    getActivity().finish();
+                return true;
+            });
+            boolean showOff = OnlineAccess.hasPermission();
+            if (showOff)
+                getPreferenceScreen().addPreference(off);
+            if (OnlineAccess.OPENINGS.allowed())
+                return;
+
+            // Keep the credential fields and the old opt-in out of the restored screen too.
+            PreferenceScreen books = (PreferenceScreen) findPreference("bookSettings");
+            String[] keys = {"lichessApiToken", "lichessExplorer", "lichessPlayerName",
+                             "lichessPlayerColor", "lichessExplorerDb"};
+            Preference[] fields = new Preference[keys.length];
+            for (int i = keys.length - 1; i >= 0; i--) {
+                fields[i] = books.findPreference(keys[i]);
+                books.removePreference(fields[i]);
+            }
+            Preference access = new Preference(getActivity());
+            access.setTitle(R.string.online_openings);
+            access.setOnPreferenceClickListener(pref -> {
+                OnlineAccess.OPENINGS.request(getActivity(), () -> {
+                    books.removePreference(access);
+                    for (Preference field : fields)
+                        books.addPreference(field);
+                    if (!showOff)
+                        getPreferenceScreen().addPreference(off);
+                    updateBook();
+                });
+                return true;
+            });
+            books.addPreference(access);
         }
 
         @Override public void onResume() {

@@ -10,7 +10,7 @@ android {
         applicationId "app.pawncraft"
         minSdk 21
         targetSdk 36
-        versionCode 105
+        versionCode 106
         versionName "1.1"
         // Grants runtime permissions before tests (see DroidFishTestRunner).
         testInstrumentationRunner "org.petero.droidfish.DroidFishTestRunner"

@@ -48,6 +48,7 @@ public class DroidFishApp extends Application {
     @Override
     public void onCreate() {
         super.onCreate();
+        OnlineAccess.load(this);
         SystemBarInsets.install(this);
         // Every screen draws with the theme colours. Read them here, not only in the
         // main screen: Android can restore the board editor or trainer directly after

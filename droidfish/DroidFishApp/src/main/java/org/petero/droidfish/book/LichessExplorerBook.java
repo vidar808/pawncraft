@@ -18,6 +18,7 @@
 
 package org.petero.droidfish.book;
 
+import org.petero.droidfish.OnlineAccess;
 import android.util.Log;
 
 import org.json.JSONArray;
@@ -244,6 +245,8 @@ public class LichessExplorerBook implements IOpeningBook, OpeningExplorer {
         HttpURLConnection conn = null;
         try {
             String urlStr = buildUrl(fen);
+            if (!OnlineAccess.OPENINGS.allowed())
+                return null;
             URL url = new URL(urlStr);
             conn = (HttpURLConnection) url.openConnection();
             int left = (int)Math.max(1, remainingMs(deadline));

@@ -18,6 +18,7 @@
 
 package org.petero.droidfish.activities;
 
+import org.petero.droidfish.OnlineAccess;
 import java.io.File;
 import java.io.FileWriter;
 import java.io.IOException;
@@ -126,6 +127,10 @@ public class NetworkEngineConfig extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (!OnlineAccess.SERVERS.allowed()) {
+            finish();
+            return;
+        }
         setContentView(R.layout.activity_network_engine_config);
         setTitle(R.string.net_config_title);
 
@@ -463,19 +468,14 @@ public class NetworkEngineConfig extends AppCompatActivity {
     }
 
     private void launchQrScanner() {
+        // Pairing codes can contain credentials. Only the scanner bundled in this app may read them.
+        Intent intent = new Intent(this, com.journeyapps.barcodescanner.CaptureActivity.class);
+        intent.setAction("com.google.zxing.client.android.SCAN");
+        intent.putExtra("SCAN_MODE", "QR_CODE_MODE");
         try {
-            Intent intent = new Intent("com.google.zxing.client.android.SCAN");
-            intent.putExtra("SCAN_MODE", "QR_CODE_MODE");
             startActivityForResult(intent, RESULT_SCAN_QR);
         } catch (ActivityNotFoundException e) {
-            try {
-                Intent intent = new Intent(this,
-                        Class.forName("com.journeyapps.barcodescanner.CaptureActivity"));
-                startActivityForResult(intent, RESULT_SCAN_QR);
-            } catch (ClassNotFoundException | ActivityNotFoundException ex) {
-                DroidFishApp.toast("QR scanner not available. Install Barcode Scanner app.",
-                        Toast.LENGTH_LONG);
-            }
+            DroidFishApp.toast(R.string.qr_scanner_unavailable, Toast.LENGTH_LONG);
         }
     }
 

@@ -1,5 +1,6 @@
 package org.petero.droidfish.activities;
 
+import org.petero.droidfish.OnlineAccess;
 import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
@@ -95,6 +96,10 @@ public class ConnectionTest extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (!OnlineAccess.SERVERS.allowed()) {
+            finish();
+            return;
+        }
         setContentView(R.layout.activity_connection_test);
         setTitle(R.string.conn_title);
         summary = findViewById(R.id.conn_summary);

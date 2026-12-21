@@ -18,6 +18,7 @@
 
 package org.petero.droidfish.activities;
 
+import org.petero.droidfish.OnlineAccess;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
@@ -169,6 +170,8 @@ public class OpeningExplorerActivity extends Activity {
             if (DB_VALUES[i].equals(initialSource)) { selectedDbIndex = i; break; }
         }
 
+        if (selectedDbIndex >= 2 && !OnlineAccess.OPENINGS.allowed())
+            selectedDbIndex = 0;
         loadLine(getIntent().getStringArrayListExtra(EXTRA_LINE));
 
         // Database tab buttons
@@ -304,7 +307,9 @@ public class OpeningExplorerActivity extends Activity {
         playerColor = savedInstanceState.getString("playerColor", "white");
         apiToken = savedInstanceState.getString("apiToken", "");
         selectedDbIndex = savedInstanceState.getInt("dbIndex", 0);
-        if (selectedDbIndex < 0 || selectedDbIndex >= DB_VALUES.length) selectedDbIndex = 0;
+        if (selectedDbIndex < 0 || selectedDbIndex >= DB_VALUES.length ||
+                (selectedDbIndex >= 2 && !OnlineAccess.OPENINGS.allowed()))
+            selectedDbIndex = 0;
         updateTabAppearance();
 
         ArrayList<String> fens = savedInstanceState.getStringArrayList("posHistory");
@@ -334,6 +339,10 @@ public class OpeningExplorerActivity extends Activity {
     }
 
     private void selectDb(int index) {
+        if (index >= 2 && !OnlineAccess.OPENINGS.allowed()) {
+            OnlineAccess.OPENINGS.request(this, () -> selectDb(index));
+            return;
+        }
         if (index == selectedDbIndex)
             return;
         selectedDbIndex = index;
