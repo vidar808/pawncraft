@@ -1,0 +1,3 @@
+You can play offline without answering an age question. Online openings and remote engines now ask for permission separately. To stop both, choose Turn off online access in Settings.
+
+Remote engine sign-in now requires TLS. Pairing QR codes open in the built-in scanner.

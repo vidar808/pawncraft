@@ -18,6 +18,7 @@
 <nav aria-label="Privacy topics">
 <ul>
 <li><a href="#backup">Games and backups</a></li>
+<li><a href="#access">Age and online access</a></li>
 <li><a href="#online">Online openings</a></li>
 <li><a href="#remote">Remote engines and pairing</a></li>
 <li><a href="#services">Camera and other device services</a></li>
@@ -32,19 +33,25 @@
 <p>Android backup is separate. With backup enabled, version 1.1 allows cloud backup of game and position files in the app’s PGN and EPD folders. On Android 9 and later, settings including a saved Lichess token can also be backed up with client-side encryption. On Android 12 and later, the app requires encryption capability for cloud backup and allows direct transfer of settings and other eligible files to a new device. Version 1.1 keeps its private remote engine profiles outside automatic backup.</p>
 <p>Version 1.0 allowed Android’s default backup rules, which may include additional files and settings. Check your device and backup provider’s controls for existing copies.</p>
 
+<h2 id="access">Age and online access</h2>
+<p>In Google Play version 1.1 (106), anyone can play offline. The first time you ask to use online openings or remote engines, Pawncraft asks your age on this device. You can cancel and keep playing. The app does not save or send the age you enter.</p>
+<p>If you are under 18, both features stay off. The app saves only when it can ask again, 365 days later. Adults can allow each service separately after seeing what it sends. The app stores these choices outside Android backup. Saved credentials from an older version do not grant permission.</p>
+<p>Permissions apply to the current Android user. On a shared device, choose <strong>Settings → Turn off online access</strong> before handing it to a child. This stops both services and leaves saved tokens, server profiles and games in place. Earlier Play builds and direct downloads do not have this age check.</p>
+<p>The Pawncraft team does not operate a game server or relay for app users and receives no automatic reports from the app. You choose which services to use.</p>
+
 <h2 id="online">Online opening searches</h2>
 <p>When you choose a Lichess source or enable its online book, Pawncraft requests moves and statistics from explorer.lichess.org over HTTPS. As the position changes, the app can send new requests automatically when it needs fresh results.</p>
 <p>Lichess receives the position in chess notation (FEN), database and filters, your IP address, and the app name and version. If configured, your Lichess API token goes to Lichess for authentication. Version 1.1 requires this token for online lookups. Player searches include the username and color you select. Pawncraft can cache answers on your device.</p>
-<p>To stop lookups, switch the explorer to Local and disable the online book in Opening Book Settings. Remove the token in Opening Book Settings and revoke it at Lichess to end its use. See the <a href="https://lichess.org/privacy">Lichess privacy policy</a> for how Lichess handles information. Parents and guardians should check the <a href="https://lichess.org/terms-of-service">Lichess account and age rules</a> before enabling access for a child.</p>
+<p>To stop lookups, switch the explorer to Local and disable the online book in Opening Book Settings. Remove the token in Opening Book Settings and revoke it at Lichess to end its use. See the <a href="https://lichess.org/privacy">Lichess privacy policy</a> for how Lichess handles information. For earlier builds, parents and guardians should check the <a href="https://lichess.org/terms-of-service">Lichess account and age rules</a> before enabling access for a child.</p>
 
 <h2 id="remote">Remote engines and pairing</h2>
 <p>Local discovery looks for nearby chess servers and reads their names and addresses. When you pair, test a connection or use a remote engine, Pawncraft contacts the server or relay you choose. Saved profiles can include addresses, certificate fingerprints and credentials. Keep pairing codes, QR codes and connection files private.</p>
-<p>The server can receive login information, board positions, moves, engine commands and settings. Server and relay operators can see connection details such as your IP address and may keep logs. A relay receives a session identifier before any encrypted engine connection starts. Plain TCP can expose credentials and chess traffic in transit. Use a trusted server with TLS and a verified certificate fingerprint.</p>
+<p>The server can receive login information, board positions, moves, engine commands and settings. Server and relay operators can see connection details such as your IP address and may keep logs. A relay receives a session identifier before any encrypted engine connection starts. Build 106 requires TLS for server sign-in. Plain TCP can expose chess traffic and, on older builds, credentials. Use a trusted server with TLS and a verified certificate fingerprint.</p>
 <p>Disconnect or select a bundled engine to stop remote analysis. Separately installed engines also receive positions and options for analysis. Each operator or provider controls how long it keeps the information it receives.</p>
 
 <h2 id="services">Camera and other device services</h2>
 <ul>
-<li><strong>Camera.</strong> When you scan a pairing QR code, Pawncraft first tries a compatible scanner app on your phone. That app can see the code, handles camera data under its own policies and returns decoded text to Pawncraft. Use a scanner you trust. If no compatible app is available, Pawncraft tries its built-in scanner, which decodes the image on your device without uploading it.</li>
+<li><strong>Camera.</strong> Build 106 uses the built-in scanner to decode pairing QR codes on your device without uploading images. Older builds first try a compatible scanner app on your phone. That app can see the code, handles camera data under its own policies and returns decoded text to Pawncraft. Use a scanner you trust. If no compatible app is available, Pawncraft tries its built-in scanner, which decodes the image on your device without uploading it.</li>
 <li><strong>Files.</strong> Choose files and destinations through Android’s picker. The Google Play build does not request access to all files. Other builds may offer shared-folder access.</li>
 <li><strong>Speech and accessibility.</strong> Spoken moves go to your selected text-to-speech service. Accessibility services you enable can read the board and interface. Those services have their own privacy settings.</li>
 <li><strong>Notifications and vibration.</strong> These provide local engine warnings and feedback.</li>
