@@ -83,16 +83,16 @@ final class LibraryReplayDialog {
         return index == 0 ? activity.getString(R.string.replay_initial) : replay.entry(index).notation;
     }
 
-    private String marker(LibraryReplay.Entry entry) {
+    private String marker(LibraryReplay.Entry entry, boolean includeComment) {
         String label = entry.variation.isEmpty() ? ""
                 : activity.getString(R.string.replay_variation, entry.variation);
-        if (entry.hasComment)
+        if (includeComment && entry.hasComment)
             label += (label.isEmpty() ? "" : " · ") + activity.getString(R.string.replay_has_comment);
         return label;
     }
 
     private String description(int index) {
-        String marker = marker(replay.entry(index));
+        String marker = marker(replay.entry(index), true);
         return title(index) + (marker.isEmpty() ? "" : " · " + marker);
     }
 
@@ -121,9 +121,12 @@ final class LibraryReplayDialog {
             TextView move = row.findViewById(R.id.replay_move);
             move.setText(title(index));
             move.setTypeface(null, current ? Typeface.BOLD : Typeface.NORMAL);
-            show(row, R.id.replay_marker, marker(entry));
+            // The selected row shows the note itself. Keep the cue on other
+            // rows and in the full description used by Notes and TalkBack.
+            String comment = current ? replay.comment() : "";
+            show(row, R.id.replay_marker, marker(entry, comment.isEmpty()));
             show(row, R.id.replay_status, current ? status : "");
-            show(row, R.id.replay_comment, current ? replay.comment() : "");
+            show(row, R.id.replay_comment, comment);
             return row;
         }
 

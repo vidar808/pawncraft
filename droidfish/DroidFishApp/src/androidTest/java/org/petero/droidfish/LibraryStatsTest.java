@@ -341,6 +341,7 @@ public class LibraryStatsTest extends BoardTestFixture {
             assertEquals("Replay · 2. Bc4!? · Variation 1.1 · Comment · End of variation",
                     view.getContentDescription());
         });
+        visible("Variation 1.1");
         visible("Attack");
         visible("End of variation");
         checkBoard("c4", Piece.WBISHOP, false);
