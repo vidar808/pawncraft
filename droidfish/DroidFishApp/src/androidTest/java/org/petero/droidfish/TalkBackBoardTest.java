@@ -374,12 +374,33 @@ public class TalkBackBoardTest extends BoardTestFixture {
     }
 
     private Rect moveBounds(String label) {
-        AccessibilityNodeInfo root = automation.getRootInActiveWindow();
-        assertNotNull(root);
-        Rect bounds = findMove(root, label);
-        root.recycle();
-        assertNotNull("Missing visible move " + label, bounds);
-        return bounds;
+        // Main-thread idle can precede publication of the replacement virtual
+        // moves. Observe availability only. Focus and activation are checked
+        // separately, without sending another gesture.
+        int window = windowId(board);
+        long start = SystemClock.uptimeMillis();
+        int samples = 0;
+        do {
+            ++samples;
+            AccessibilityNodeInfo root = automation.getRootInActiveWindow();
+            if (root != null) {
+                try {
+                    if (root.getWindowId() == window &&
+                            activity.getPackageName().equals(root.getPackageName())) {
+                        Rect bounds = findMove(root, label);
+                        if (bounds != null && !bounds.isEmpty()) {
+                            trace("Visible move " + label + " in " + window + " after " +
+                                    (SystemClock.uptimeMillis() - start) + " ms, samples=" + samples);
+                            return bounds;
+                        }
+                    }
+                } finally {
+                    root.recycle();
+                }
+            }
+            SystemClock.sleep(50);
+        } while (SystemClock.uptimeMillis() - start < 4000);
+        throw new AssertionError("Missing visible move " + label + " in window " + window);
     }
 
     private Rect findMove(AccessibilityNodeInfo node, String label) {
