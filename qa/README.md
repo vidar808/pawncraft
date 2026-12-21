@@ -130,7 +130,17 @@ Record the device model, Android version and ABI with the results in [issue #3](
 
 ### Release outputs
 
-`qa/inspect_release.py` checks the [release workflow](../.github/workflows/release.yml) outputs: per-ABI APKs contain exactly their ABI's engines, the universal APK all four, the Play bundle every ABI without the all-files permission, and signatures verify when signing secrets are configured.
+The [release workflow](../.github/workflows/release.yml) checks engine coverage, Play permissions and model packaging. For signed builds, it exports the public certificate from the configured signing alias before the build. The inspector checks every APK against that certificate and runs strict JAR verification with a temporary public trust store for the bundle. This supports a self-signed upload certificate without modifying Java’s global trust store.
+
+For local verification, obtain the expected certificate independently of the APKs or bundle. For example, the signing owner can export it with `keytool -exportcert -keystore release.jks -alias "$KEY_ALIAS" -file release.der`. The verifier only needs the public DER file.
+
+```bash
+out=droidfish/DroidFishApp/build/outputs
+python3 qa/inspect_release.py --apk-dir "$out/apk/release" --bundle "$out"/bundle/play/*.aab \
+  --signed true --signer-cert release.der
+```
+
+Use `--signed false` for packaging checks alone. A successful upload signature check leaves Play app signing, certificate continuity with distributed builds and device upgrades as separate checks.
 
 ## Results and acceptance
 

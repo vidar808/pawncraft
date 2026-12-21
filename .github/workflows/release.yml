@@ -48,6 +48,8 @@ jobs:
         run: |
           if [ -n "$KEYSTORE" ]; then
             echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/release.jks"
+            keytool -exportcert -keystore "$RUNNER_TEMP/release.jks" -alias "$KEY_ALIAS" \
+              -storepass:env STORE_PASSWORD -file "$RUNNER_TEMP/release.der"
             {
               echo "RELEASE_STORE_FILE=$RUNNER_TEMP/release.jks"
               echo "RELEASE_STORE_PASSWORD=$STORE_PASSWORD"
@@ -77,7 +79,7 @@ jobs:
           universal=$(ls $out/apk/release/*universal*.apk | head -1)
           python3 qa/inspect_apk.py "$universal" --output $out/apk/release/build-receipt.json --require-16k
           python3 qa/inspect_release.py --apk-dir $out/apk/release --bundle $out/bundle/play/*.aab \
-            --signed ${{ steps.signing.outputs.signed }}
+            --signed ${{ steps.signing.outputs.signed }} --signer-cert "$RUNNER_TEMP/release.der"
 
       - name: Upload outputs
         uses: actions/upload-artifact@v4
@@ -101,4 +103,4 @@ jobs:
 
       - name: Remove keystore
         if: always()
-        run: rm -f "$RUNNER_TEMP/release.jks"
+        run: rm -f "$RUNNER_TEMP/release.jks" "$RUNNER_TEMP/release.der"

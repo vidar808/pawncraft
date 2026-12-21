@@ -58,6 +58,8 @@
       "inputs": [
         "qa/run.py",
         "qa/system/*.py",
+        "qa/inspect_release.py",
+        ".github/workflows/release.yml",
         "AGENTS.md",
         "CLAUDE.md",
         "CONTRIBUTING.md",

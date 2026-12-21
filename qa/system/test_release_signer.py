@@ -1,0 +1,83 @@
+"""Check release verifier policy without requiring a signing key or Android SDK."""
+import hashlib
+from pathlib import Path
+import subprocess
+
+import pytest
+
+from qa import inspect_release as release
+
+
+@pytest.fixture
+def tools(tmp_path, monkeypatch):
+    cert = tmp_path / "trusted.der"
+    cert.write_bytes(b"independent signing identity")
+    digest = hashlib.sha256(cert.read_bytes()).hexdigest()
+    signers = {"arm.apk": [digest], "universal.apk": [digest]}
+    calls = []
+
+    def run(command, *, check, **kwargs):
+        assert check
+        calls.append(command)
+        if command[0] == "apksigner":
+            assert command[1] == "verify" and "--print-certs" in command
+            output = "".join(f"Signer #{i} certificate SHA-256 digest: {value}\n"
+                             for i, value in enumerate(signers[command[-1]], 1))
+            return subprocess.CompletedProcess(command, 0, stdout=output)
+        if command[0] == "keytool":
+            assert "-importcert" in command
+            assert command[command.index("-file") + 1] == str(cert)
+            Path(command[command.index("-keystore") + 1]).touch()
+        elif command[0] == "jarsigner":
+            assert "-verify" in command and "-strict" in command
+            assert Path(command[command.index("-keystore") + 1]).is_file()
+            assert command[-2:] == ["app.aab", "release"]
+        else:
+            pytest.fail(f"Unexpected program {command[0]}")
+        return subprocess.CompletedProcess(command, 0)
+
+    monkeypatch.setattr(release, "apksigner", lambda: "apksigner")
+    monkeypatch.setattr(release.subprocess, "run", run)
+    return cert, signers, calls
+
+
+def test_signed_outputs_require_an_independent_certificate():
+    with pytest.raises(ValueError, match="signer-cert"):
+        release.verify_signatures(["arm.apk"], "app.aab", None)
+
+
+def test_all_apks_and_bundle_use_the_signing_identity(tools):
+    cert, signers, calls = tools
+    release.verify_signatures(list(signers), "app.aab", cert)
+    assert [cmd[0] for cmd in calls] == ["apksigner", "apksigner", "keytool", "jarsigner"]
+    store = Path(calls[-1][calls[-1].index("-keystore") + 1])
+    assert not store.exists()
+
+
+@pytest.mark.parametrize("identity", ["missing", "different", "extra"])
+def test_reject_unexpected_apk_signers(tools, identity):
+    cert, signers, calls = tools
+    digest = signers["arm.apk"][0]
+    signers["universal.apk"] = {
+        "missing": [], "different": ["0" * 64], "extra": [digest, "0" * 64],
+    }[identity]
+    with pytest.raises(ValueError, match="universal.apk"):
+        release.verify_signatures(list(signers), "app.aab", cert)
+    assert [cmd[0] for cmd in calls] == ["apksigner", "apksigner"]
+
+
+def test_failed_bundle_verification_stops_release_and_cleans_up(tools, monkeypatch):
+    cert, signers, calls = tools
+    run = release.subprocess.run
+
+    def reject(command, **kwargs):
+        result = run(command, **kwargs)
+        if command[0] == "jarsigner":
+            raise subprocess.CalledProcessError(4, command)
+        return result
+
+    monkeypatch.setattr(release.subprocess, "run", reject)
+    with pytest.raises(subprocess.CalledProcessError) as error:
+        release.verify_signatures(list(signers), "app.aab", cert)
+    assert error.value.returncode == 4
+    assert not Path(calls[-1][calls[-1].index("-keystore") + 1]).exists()

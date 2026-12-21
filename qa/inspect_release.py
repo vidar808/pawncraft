@@ -4,10 +4,12 @@ bundle has every ABI and no all-files storage permission, and (when signing is
 configured) every output verifies with apksigner/jarsigner."""
 import argparse
 import glob
+import hashlib
 import os
 from pathlib import Path
 import shutil
 import subprocess
+import tempfile
 import zipfile
 
 ABIS = ("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
@@ -35,7 +37,35 @@ def apksigner():
     return tools[-1] if tools else shutil.which("apksigner")
 
 
-def check(apk_dir, bundle, signed):
+def verify_signatures(apks, bundle, signer_cert):
+    """Use a DER certificate exported independently from the signing keystore."""
+    if not signer_cert:
+        raise ValueError("signed inspection requires --signer-cert")
+    expected = hashlib.sha256(Path(signer_cert).read_bytes()).hexdigest()
+    tool = apksigner()
+    if not tool:
+        raise RuntimeError("apksigner not found")
+    for apk in apks:
+        result = subprocess.run([tool, "verify", "--min-sdk-version", "21", "--print-certs",
+                                 str(apk)], check=True, stdout=subprocess.PIPE, text=True)
+        digests = [line.split(": ", 1)[1].lower() for line in result.stdout.splitlines()
+                   if line.startswith("Signer #") and " certificate SHA-256 digest: " in line]
+        if digests != [expected]:
+            raise ValueError(f"{apk}: expected one APK signer with SHA-256 {expected}")
+
+    # Android upload certificates can be self-signed. Trust just the supplied
+    # public certificate and require its alias on all signed bundle entries.
+    with tempfile.TemporaryDirectory() as tmp:
+        store = str(Path(tmp) / "public.p12")
+        options = ["-keystore", store, "-storetype", "PKCS12", "-storepass", "public-only"]
+        subprocess.run(["keytool", "-importcert", "-noprompt", "-alias", "release",
+                        "-file", str(signer_cert), *options], check=True)
+        subprocess.run(["jarsigner", "-verify", "-strict", *options, str(bundle), "release"],
+                       check=True)
+    print(f"verified release certificate SHA-256 {expected}")
+
+
+def check(apk_dir, bundle, signed, signer_cert=None):
     apks = sorted(Path(apk_dir).glob("*.apk"))
     assert apks, f"no APKs in {apk_dir}"
     by_abi = {}
@@ -72,13 +102,7 @@ def check(apk_dir, bundle, signed):
     print(f"{Path(bundle).name}: {', '.join(ABIS)}; no all-files access; network stored uncompressed")
 
     if signed:
-        tool = apksigner()
-        assert tool, "apksigner not found"
-        for apk in apks:
-            subprocess.run([tool, "verify", "--min-sdk-version", "21", str(apk)], check=True)
-        subprocess.run(["jarsigner", "-verify", "-strict", str(bundle)], check=True,
-                       stdout=subprocess.DEVNULL)
-        print("signatures verified")
+        verify_signatures(apks, bundle, signer_cert)
     else:
         print("unsigned build: signatures not checked")
 
@@ -88,5 +112,8 @@ if __name__ == "__main__":
     parser.add_argument("--apk-dir", required=True)
     parser.add_argument("--bundle", required=True)
     parser.add_argument("--signed", choices=["true", "false"], default="false")
+    parser.add_argument("--signer-cert", type=Path, help="trusted DER certificate for signed builds")
     args = parser.parse_args()
-    check(args.apk_dir, args.bundle, args.signed == "true")
+    if args.signed == "true" and not args.signer_cert:
+        parser.error("--signed true requires --signer-cert")
+    check(args.apk_dir, args.bundle, args.signed == "true", args.signer_cert)
