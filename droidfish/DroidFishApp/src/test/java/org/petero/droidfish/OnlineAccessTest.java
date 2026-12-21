@@ -1,6 +1,12 @@
 package org.petero.droidfish;
 
+import android.util.AtomicFile;
+import java.io.Closeable;
+import java.io.FileOutputStream;
+import java.io.IOException;
 import java.nio.ByteBuffer;
+import java.util.concurrent.atomic.AtomicInteger;
+import static org.mockito.Mockito.*;
 import org.junit.Test;
 import static org.junit.Assert.*;
 
@@ -50,5 +56,36 @@ public class OnlineAccessTest {
             data.putInt(0, 0x50434132);
             assertEquals(0, OnlineAccess.decode(data.array()));
         }
+    }
+
+    @Test public void revokeStopsActiveRequestsAndRejectsReconnect() {
+        OnlineAccess.Connections connections = new OnlineAccess.Connections(3);
+        AtomicInteger closed = new AtomicInteger();
+        Closeable server = closed::incrementAndGet;
+        Closeable finished = () -> fail("Already finished");
+        assertTrue(connections.attach(OnlineAccess.SERVERS, server));
+        assertTrue(connections.attach(OnlineAccess.OPENINGS, closed::incrementAndGet));
+        assertTrue(connections.attach(OnlineAccess.OPENINGS, finished));
+        connections.detach(finished);
+        connections.update(1);
+        assertEquals(1, closed.get());
+        connections.update(0);
+        assertEquals(2, closed.get());
+        assertFalse(connections.attach(OnlineAccess.SERVERS, server));
+        connections.update(1);
+        assertFalse(connections.attach(OnlineAccess.SERVERS, server));
+        connections.update(0);
+        assertEquals(2, closed.get());
+    }
+
+    @Test public void failedReadBackCannotLeaveANewGrant() throws Exception {
+        AtomicFile storage = mock(AtomicFile.class);
+        FileOutputStream output = mock(FileOutputStream.class);
+        when(storage.startWrite()).thenReturn(output);
+        when(storage.readFully()).thenThrow(new IOException("read error"));
+        assertFalse(OnlineAccess.write(storage, new java.io.File("unused"), 1));
+        verify(storage).finishWrite(output);
+        verify(storage, never()).getBaseFile();
+        verify(storage).delete();
     }
 }

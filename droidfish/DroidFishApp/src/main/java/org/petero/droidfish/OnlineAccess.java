@@ -9,11 +9,13 @@ import android.view.WindowManager;
 import android.widget.EditText;
 import android.widget.Toast;
 
-import java.io.DataOutputStream;
+import java.io.Closeable;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.nio.ByteBuffer;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
 /** Optional Play services. Never infer eligibility from old credentials or restored settings. */
@@ -26,6 +28,51 @@ public enum OnlineAccess {
     private static final int RECORD_MAGIC = 0x50434131;
     // Positive values are permissions. A negative value is the next eligibility check time.
     private static volatile long state;
+    private static volatile Connections connections;
+
+    /** The Play application installs this before any activity or engine is started.
+     *  A connection either registers before revocation or sees the new permissions. */
+    static final class Connections {
+        private final Map<Closeable, OnlineAccess> active = new HashMap<>();
+        private long grants;
+
+        Connections(long initial) {
+            grants = initial;
+        }
+
+        synchronized boolean attach(OnlineAccess service, Closeable resource) {
+            if (!service.granted(grants))
+                return false;
+            active.put(resource, service);
+            return true;
+        }
+
+        synchronized void detach(Closeable resource) {
+            active.remove(resource);
+        }
+
+        synchronized void update(long value) {
+            grants = value;
+            for (Closeable resource : active.keySet().toArray(new Closeable[0])) {
+                OnlineAccess service = active.get(resource);
+                if (service == null || service.granted(value))
+                    continue;
+                active.remove(resource);
+                try { resource.close(); } catch (IOException ignored) {}
+            }
+        }
+    }
+
+    public boolean attach(Closeable resource) {
+        Connections current = connections;
+        return current == null || current.attach(this, resource);
+    }
+
+    public static void detach(Closeable resource) {
+        Connections current = connections;
+        if (current != null)
+            current.detach(resource);
+    }
 
     OnlineAccess(int bit, int title, int details) {
         this.bit = bit;
@@ -59,27 +106,35 @@ public enum OnlineAccess {
         } catch (IOException e) {
             state = 0;
         }
+        connections = new Connections(state);
     }
 
-    private static boolean save(Activity activity, long value) {
-        AtomicFile file = record(activity);
+    static boolean write(AtomicFile file, File destination, long value) {
         FileOutputStream out = null;
         try {
             out = file.startWrite();
-            DataOutputStream data = new DataOutputStream(out);
-            data.writeInt(RECORD_MAGIC);
-            data.writeLong(value);
-            data.flush();
+            byte[] data = ByteBuffer.allocate(12).putInt(RECORD_MAGIC).putLong(value).array();
+            out.write(data);
             file.finishWrite(out);
             out = null;
-            if (decode(file.readFully()) == value) {
-                state = value;
+            if (java.util.Arrays.equals(file.readFully(), data) && file.getBaseFile().renameTo(destination))
                 return true;
-            }
         } catch (IOException ex) {
             if (out != null)
                 file.failWrite(out);
         }
+        // An unverified staging file never becomes the active record, even if deletion fails.
+        file.delete();
+        return false;
+    }
+
+    private static boolean save(Activity activity, long value) {
+        AtomicFile pending = new AtomicFile(new File(activity.getNoBackupFilesDir(), "online-access.pending"));
+        boolean saved = write(pending, record(activity).getBaseFile(), value);
+        state = saved ? value : Math.min(value, 0);
+        connections.update(state);
+        if (saved)
+            return true;
         Toast.makeText(activity, R.string.online_save_failed, Toast.LENGTH_LONG).show();
         return false;
     }
@@ -160,8 +215,7 @@ public enum OnlineAccess {
                     }
                     dialog.dismiss();
                     if (!adult(age)) {
-                        state = -(System.currentTimeMillis() + TimeUnit.DAYS.toMillis(365));
-                        save(activity, state);
+                        save(activity, -(System.currentTimeMillis() + TimeUnit.DAYS.toMillis(365)));
                         offline(activity);
                     } else {
                         explain(activity, action);

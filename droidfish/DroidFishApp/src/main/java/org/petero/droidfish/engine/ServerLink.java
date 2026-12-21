@@ -1,5 +1,6 @@
 package org.petero.droidfish.engine;
 
+import org.petero.droidfish.OnlineAccess;
 import java.io.BufferedReader;
 import java.io.Closeable;
 import java.io.IOException;
@@ -240,6 +241,8 @@ public final class ServerLink implements Closeable {
         // Reject the profile before discovery, relay setup or any socket traffic.
         if (!profile.tls && (profile.hasToken() || profile.hasPsk()))
             throw failure(Problem.LOGIN_REQUIRES_TLS, null, "Login requires TLS");
+        if (!OnlineAccess.SERVERS.attach(this))
+            throw failure(Problem.CANCELLED, null, "Online access off");
         log("Trying " + r + (profile.tls ? " (TLS)" : ""));
         try {
             Socket s;
@@ -258,10 +261,12 @@ public final class ServerLink implements Closeable {
             out = s.getOutputStream();
             log("Connected by " + r);
         } catch (Failure e) {
+            OnlineAccess.detach(this);
             closeQuietly(tcpSocket);
             log("Failed by " + r + ": " + e.problem + " (" + e.getMessage() + ")");
             throw e;
         } catch (IOException e) {
+            OnlineAccess.detach(this);
             closeQuietly(tcpSocket);
             throw failure(Problem.CLOSED, e);
         }
@@ -693,6 +698,7 @@ public final class ServerLink implements Closeable {
     @Override
     public void close() {
         closed = true;
+        OnlineAccess.detach(this);
         closeQuietly(tcpSocket);
     }
 
@@ -734,6 +740,7 @@ public final class ServerLink implements Closeable {
         } catch (Failure f) {
             return !presentedFingerprint.isEmpty();
         } finally {
+            OnlineAccess.detach(this);
             closeQuietly(tcpSocket);
         }
     }
