@@ -512,7 +512,9 @@ public class LibraryStatsTest extends BoardTestFixture {
         choose(R.id.replay_next, "Variation 1 · 1... e5");
         selectedMove(3, 5);
         visible("1... e5");
-        visible("Variation 1");
+        // The following Nf3 belongs to the same variation.
+        onView(allOf(withId(R.id.replay_marker), hasSibling(withText("1... e5"))))
+                .inRoot(isDialog()).check(matches(allOf(withText("Variation 1"), isDisplayed())));
         historyHeight(0);
         selectedMove(3, 5);
         historyHeight(99);
