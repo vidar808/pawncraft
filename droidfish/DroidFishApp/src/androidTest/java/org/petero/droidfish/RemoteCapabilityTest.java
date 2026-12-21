@@ -123,8 +123,8 @@ public class RemoteCapabilityTest {
 
     private void legalSearch(boolean tls, boolean relay) throws Exception {
         List<String> errors = Collections.synchronizedList(new ArrayList<>());
-        NetworkEngine engine = engine(netFile(tls, relay, config.getString("token"),
-                                              config.getString("fingerprint")), errors);
+        NetworkEngine engine = engine(netFile(tls, relay, tls ? config.getString("token") : "",
+                                              tls ? config.getString("fingerprint") : ""), errors);
         until(engine, "uciok", 25000);
         engine.initOptions(new EngineOptions());
         engine.writeLineToEngine("isready");

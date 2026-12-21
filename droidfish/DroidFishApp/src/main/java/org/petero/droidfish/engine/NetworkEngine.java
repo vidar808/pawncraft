@@ -164,7 +164,7 @@ public class NetworkEngine extends UCIEngineBase {
         switch (problem) {
         case NOT_CONFIGURED:
         case CERTIFICATE_CHANGED: case CERTIFICATE_UNKNOWN:
-        case ENCRYPTION_FAILED: case ENCRYPTION_NEEDED: case RELAY_NO_ENCRYPTION:
+        case ENCRYPTION_FAILED: case ENCRYPTION_NEEDED: case LOGIN_REQUIRES_TLS: case RELAY_NO_ENCRYPTION:
         case LOGIN_FAILED: case LOGIN_MISSING:
         case NOT_ALLOWED:
         case ENGINE_MISSING:

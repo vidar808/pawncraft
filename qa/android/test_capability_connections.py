@@ -11,7 +11,7 @@ GROUPS = {
         "deletingAServerRemovesItsEngines",
     ]},
     "connection": {"ConnectionTestTest": [
-        "workingServerAfterPairing", "rejectedTokenAsksToPairAgain", "stoppedServerCanBeTestedAgain",
+        "workingServerAfterPairing", "loginWithoutTlsAsksToPairAgain", "rejectedTokenAsksToPairAgain", "stoppedServerCanBeTestedAgain",
         "certificateIsConfirmedBeforeTheTokenIsSent", "firstCertificateIsShownBeforeTheTest",
     ]},
     "recovery": {"ConnectionTestTest": [

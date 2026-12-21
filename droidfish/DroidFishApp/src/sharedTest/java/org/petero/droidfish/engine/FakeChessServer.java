@@ -136,7 +136,7 @@ public final class FakeChessServer implements AutoCloseable {
         return ks;
     }
 
-    private Socket startTls(Socket s) throws Exception {
+    static Socket startTls(Socket s, String keyStore) throws Exception {
         KeyManagerFactory kmf = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
         kmf.init(load(keyStore), "testing".toCharArray());
         SSLContext context = SSLContext.getInstance("TLS");
@@ -176,7 +176,7 @@ public final class FakeChessServer implements AutoCloseable {
                 if (!keyStore.isEmpty())
                     send(s, "TLS_READY");
             }
-            talk(keyStore.isEmpty() ? s : startTls(s));
+            talk(keyStore.isEmpty() ? s : startTls(s, keyStore));
         } catch (Exception ignore) {
         }
     }

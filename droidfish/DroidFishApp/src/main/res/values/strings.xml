@@ -572,6 +572,7 @@ If you are running on battery power, it is recommended that you change settings 
     <string name="conn_certificate_unknown">The server has not been confirmed yet. Scan its QR code.</string>
     <string name="conn_encryption_failed">The server does not accept an encrypted connection. Its security settings have changed: scan its QR code again.</string>
     <string name="conn_encryption_needed">The server accepts encrypted connections only. Scan its QR code again.</string>
+    <string name="conn_login_requires_tls">Server login requires TLS. Enable TLS on the server and pair again.</string>
     <string name="conn_login_failed">The server no longer accepts this device\'s access token. Scan its QR code again.</string>
     <string name="conn_login_missing">The server asks for an access token, and this device has none. Scan its QR code again.</string>
     <string name="conn_not_allowed">The server does not accept connections from this device\'s network. Change who can connect on the computer.</string>

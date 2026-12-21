@@ -11,7 +11,16 @@ async def run(output):
     s = Stack(output.parent / "tls")
     try:
         await s.start()
-        output.write_text(json.dumps(s.android_config()))
+        # Plain TCP is tested only with a credential-free loopback server.
+        # Keep the authenticated TLS and relay fixtures unchanged.
+        anonymous = dict(s.config, auth_method="none", auth_token="", psk_key="")
+
+        async def local_engine(reader, writer):
+            await s.server.multiplex_handler(reader, writer, anonymous, s.server.NoopFirewall())
+
+        config = s.android_config()
+        config["tcpPort"] = await s.listen(local_engine)
+        output.write_text(json.dumps(config))
         # Closing stdin is the parent's explicit shutdown signal.
         await asyncio.to_thread(input)
     except EOFError:

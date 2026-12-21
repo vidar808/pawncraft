@@ -57,6 +57,8 @@ public final class ServerLink implements Closeable {
         ENCRYPTION_FAILED,
         /** The server speaks only TLS, and the profile does not ask for it. */
         ENCRYPTION_NEEDED,
+        /** This profile would send login credentials without TLS. */
+        LOGIN_REQUIRES_TLS,
         /** The server rejected the token or PSK. */
         LOGIN_FAILED,
         /** The server wants a token or PSK, and the profile has none. */
@@ -234,6 +236,10 @@ public final class ServerLink implements Closeable {
         presentedFingerprint = "";
         greeted = false;
         pushedBack = null;
+        // All callers, including connection tests and engine listing, open a route here.
+        // Reject the profile before discovery, relay setup or any socket traffic.
+        if (!profile.tls && (profile.hasToken() || profile.hasPsk()))
+            throw failure(Problem.LOGIN_REQUIRES_TLS, null, "Login requires TLS");
         log("Trying " + r + (profile.tls ? " (TLS)" : ""));
         try {
             Socket s;

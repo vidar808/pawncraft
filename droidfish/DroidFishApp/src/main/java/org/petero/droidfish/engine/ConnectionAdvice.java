@@ -82,7 +82,7 @@ public final class ConnectionAdvice {
     public static boolean pairAgain(Problem problem) {
         switch (problem) {
         case CERTIFICATE_CHANGED: case CERTIFICATE_UNKNOWN: case ENCRYPTION_FAILED:
-        case ENCRYPTION_NEEDED: case LOGIN_FAILED: case LOGIN_MISSING: case NOT_CONFIGURED:
+        case ENCRYPTION_NEEDED: case LOGIN_REQUIRES_TLS: case LOGIN_FAILED: case LOGIN_MISSING: case NOT_CONFIGURED:
         case RELAY_NO_ENCRYPTION:
             return true;
         default:
@@ -120,6 +120,8 @@ public final class ConnectionAdvice {
             return context.getString(R.string.conn_encryption_failed);
         case ENCRYPTION_NEEDED:
             return context.getString(R.string.conn_encryption_needed);
+        case LOGIN_REQUIRES_TLS:
+            return context.getString(R.string.conn_login_requires_tls);
         case LOGIN_FAILED:
             return context.getString(R.string.conn_login_failed);
         case LOGIN_MISSING:

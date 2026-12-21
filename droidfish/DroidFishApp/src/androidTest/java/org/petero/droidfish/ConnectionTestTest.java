@@ -69,6 +69,7 @@ public class ConnectionTestTest {
         preferences.edit().putString("engine", "stockfish").putBoolean("guideShowOnStart", false)
                 .putString("gameMode", Integer.toString(GameMode.TWO_PLAYERS)).commit();
         server = new FakeChessServer();
+        server.keyStore = "server";
         server.token = "secret";
         profile = new File(folder(), "QA Dragon");
     }
@@ -164,7 +165,7 @@ public class ConnectionTestTest {
     }
 
     @Test public void workingServerAfterPairing() throws Exception {
-        writeProfile("secret", "");
+        writeProfile("secret", FakeChessServer.fingerprint("server"));
         startTest(true);
         awaitText(R.string.conn_ready, 40);
         onView(withText(context.getString(R.string.conn_ready_detail, "Test engine 1")))
@@ -175,8 +176,18 @@ public class ConnectionTestTest {
         await("closed", 10, () -> activity.isDestroyed());
     }
 
+    @Test public void loginWithoutTlsAsksToPairAgain() throws Exception {
+        server.keyStore = "";
+        writeProfile("secret", "");
+        startTest(true);
+        awaitText(R.string.conn_failed, 40);
+        awaitText(R.string.conn_login_requires_tls, 1);
+        onView(withText(R.string.conn_pair_again)).perform(scrollTo()).check(matches(isDisplayed()));
+        assertTrue(server.received.isEmpty());
+    }
+
     @Test public void rejectedTokenAsksToPairAgain() throws Exception {
-        writeProfile("old", "");
+        writeProfile("old", FakeChessServer.fingerprint("server"));
         startTest(true);
         awaitText(R.string.conn_failed, 40);
         awaitText(R.string.conn_login_failed, 1);
@@ -185,7 +196,7 @@ public class ConnectionTestTest {
     }
 
     @Test public void stoppedServerCanBeTestedAgain() throws Exception {
-        writeProfile("secret", "");
+        writeProfile("secret", FakeChessServer.fingerprint("server"));
         int port = server.port();
         server.close();
         startTest(false);
@@ -193,13 +204,13 @@ public class ConnectionTestTest {
         onView(withText(context.getString(R.string.conn_not_running, port))).check(matches(isDisplayed()));
         awaitText(R.string.conn_server_check, 1);
         server = new FakeChessServer(port);
+        server.keyStore = "server";
         server.token = "secret";
         onView(withId(R.id.conn_again)).perform(scrollTo(), click());
         awaitText(R.string.conn_ready, 40);
     }
 
     @Test public void certificateIsConfirmedBeforeTheTokenIsSent() throws Exception {
-        server.keyStore = "server";
         writeProfile("secret", FakeChessServer.fingerprint("other"));
         start(new Intent(context, NetworkEngineConfig.class)
                 .putExtra(NetworkEngineConfig.EXTRA_CONFIG_PATH, profile.getPath()));
@@ -223,7 +234,6 @@ public class ConnectionTestTest {
     }
 
     @Test public void firstCertificateIsShownBeforeTheTest() throws Exception {
-        server.keyStore = "server";
         writeProfile("secret", "");
         start(new Intent(context, NetworkEngineConfig.class)
                 .putExtra(NetworkEngineConfig.EXTRA_CONFIG_PATH, profile.getPath()));
@@ -262,7 +272,8 @@ public class ConnectionTestTest {
         File file = new File(context.getCacheDir(), "qa.chessuci");
         try (FileWriter w = new FileWriter(file)) {
             w.write("{\"type\":\"chess-uci-server\",\"version\":1,\"single_port\":true,\"port\":" +
-                    server.port() + ",\"security\":{\"tls\":false,\"auth_method\":\"token\",\"token\":\"secret\"}," +
+                    server.port() + ",\"security\":{\"tls\":true,\"fingerprint\":\"" + FakeChessServer.fingerprint("server") +
+                    "\",\"auth_method\":\"token\",\"token\":\"secret\"}," +
                     "\"engines\":[{\"name\":\"QA Dragon\",\"port\":" + server.port() +
                     ",\"endpoints\":{\"lan\":{\"host\":\"127.0.0.1\",\"port\":" + server.port() + "}}}]}");
         }
@@ -282,7 +293,7 @@ public class ConnectionTestTest {
 
     @Test public void pairedEngineIsNotUsedUnlessChosen() throws Exception {
         DroidFish app = startApp();
-        writeProfile("secret", "");
+        writeProfile("secret", FakeChessServer.fingerprint("server"));
         Method test = DroidFish.class.getDeclaredMethod("testConnection", String.class, boolean.class);
         test.setAccessible(true);
         instrumentation.runOnMainSync(() -> {
@@ -299,7 +310,7 @@ public class ConnectionTestTest {
     /** A search that fails is tried again a few times. Each time the board is told,
      *  and the message must stay in place: a new one would take the tap on "Test". */
     @Test public void repeatedFailureKeepsItsMessage() throws Exception {
-        writeProfile("secret", "");
+        writeProfile("secret", FakeChessServer.fingerprint("server"));
         preferences.edit().putString("engine", profile.getPath())
                 .putString("gameMode", Integer.toString(GameMode.TWO_PLAYERS)).commit();
         DroidFish app = startApp();
@@ -331,7 +342,7 @@ public class ConnectionTestTest {
     }
 
     @Test public void failedGameLeadsToTheTestAndResumes() throws Exception {
-        writeProfile("old", ""); // Rejected at once, without retries
+        writeProfile("old", FakeChessServer.fingerprint("server")); // Rejected at once, without retries
         preferences.edit().putString("engine", profile.getPath())
                 .putString("gameMode", Integer.toString(GameMode.ANALYSIS)).commit();
         startApp();
@@ -358,7 +369,7 @@ public class ConnectionTestTest {
     }
 
     private DroidFish timedGame(int drops, boolean ponder) throws Exception {
-        writeProfile("secret", "");
+        writeProfile("secret", FakeChessServer.fingerprint("server"));
         server.dropSearches = drops;
         server.reply = "g8f6";
         try (FileWriter out = new FileWriter(profile.getPath() + ".ini")) {
