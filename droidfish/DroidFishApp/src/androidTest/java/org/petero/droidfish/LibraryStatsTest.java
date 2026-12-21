@@ -62,8 +62,14 @@ public class LibraryStatsTest extends BoardTestFixture {
         }
     }
 
+    private void returnFromDialog() {
+        pressBack();
+        awaitWindow();
+    }
+
     private void tap(int id) {
-        TestWindows.retry(() -> onView(withId(id)).inRoot(isDialog()).check(matches(isDisplayed())));
+        TestWindows.retry(() -> onView(allOf(withId(id), isDisplayed())).inRoot(isDialog())
+                .check(matches(isEnabled())));
         onView(withId(id)).inRoot(isDialog()).perform(click());
         if (id == android.R.id.button1 || id == android.R.id.button2) awaitWindow();
     }
@@ -125,15 +131,13 @@ public class LibraryStatsTest extends BoardTestFixture {
             if (id == R.id.library_stats) {
                 instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_ENTER);
                 overall(R.id.stats_total, "2 finished · 1 unfinished");
-                pressBack();
-                awaitWindow();
+                returnFromDialog();
                 onView(withId(id)).inRoot(isDialog()).check(matches(hasFocus()));
             }
         }
         instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_ENTER);
         visible("Undo last batch edit (2)");
-        pressBack();
-        awaitWindow();
+        returnFromDialog();
         onView(withId(R.id.library_search)).inRoot(isDialog()).check(matches(withText("Club")));
     }
 
@@ -195,7 +199,7 @@ public class LibraryStatsTest extends BoardTestFixture {
         overall(R.id.stats_first, "Wins\n1 · 100%");
         tapOverall(R.id.stats_first);
         games("Wins (1)", 2);
-        pressBack();
+        returnFromDialog();
         tap(android.R.id.button1);
         onView(withId(R.id.library_favorites)).inRoot(isDialog()).check(matches(isChecked()));
         tap(android.R.id.button2);
@@ -215,7 +219,7 @@ public class LibraryStatsTest extends BoardTestFixture {
         games("All results (1)", 1);
         choose(R.id.stats_outcome, "Unfinished (1)");
         games("Unfinished (1)", 1);
-        pressBack();
+        returnFromDialog();
         onView(withId(R.id.stats_player)).inRoot(isDialog()).check(matches(not(isEnabled())));
         tap(android.R.id.button1);
         onView(withId(R.id.library_search)).inRoot(isDialog()).perform(replaceText("absent"));
@@ -249,11 +253,10 @@ public class LibraryStatsTest extends BoardTestFixture {
         games("Black wins (1)", 2);
         choose(R.id.stats_outcome, "All results (3)");
         games("All results (3)", 3, 2, 1);
-        pressBack();
-        awaitWindow();
+        returnFromDialog();
         onView(withText("B20 Sicilian")).inRoot(isDialog()).perform(click());
         games("All results (1)", 1);
-        pressBack();
+        returnFromDialog();
         tap(android.R.id.button1);
         tap(android.R.id.button2);
     }
@@ -281,10 +284,9 @@ public class LibraryStatsTest extends BoardTestFixture {
         choose(R.id.stats_outcome, "Wins (2)");
         onView(withText(label)).inRoot(isDialog()).perform(click());
         visible(annotated);
-        pressBack();
+        returnFromDialog();
         games("Wins (2)", 2, 1);
-        pressBack();
-        awaitWindow();
+        returnFromDialog();
         visible("Anna");
         visible("By opponent");
         choose(R.id.stats_breakdown, "By color");
@@ -292,9 +294,9 @@ public class LibraryStatsTest extends BoardTestFixture {
         games("All results (2)", 3, 1);
         choose(R.id.stats_outcome, "Unfinished (1)");
         games("Unfinished (1)", 3);
-        pressBack();
+        returnFromDialog();
         visible("By color");
-        pressBack();
+        returnFromDialog();
         onView(withId(R.id.library_search)).inRoot(isDialog()).check(matches(withText("Club")));
         tap(android.R.id.button2);
         assertEquals(board, activity.ctrl.libraryPgn());
@@ -391,7 +393,7 @@ public class LibraryStatsTest extends BoardTestFixture {
         visible("Notes (4)");
         tap(R.id.replay_notes);
         visible("Annotated moves");
-        pressBack();
+        returnFromDialog();
         selectedMove(0, 7);
         choose(R.id.replay_notes, "2. Bc4!? · Variation 1.1 · Comment");
         selectedMove(5, 7);
@@ -485,7 +487,7 @@ public class LibraryStatsTest extends BoardTestFixture {
         checkBoard("e4", Piece.WPAWN, true);
         tap(R.id.replay_next);
         visible("Main line · 1... c5");
-        pressBack();
+        returnFromDialog();
         visible("1. e4!");
         choose(R.id.replay_next, "Variation 1 · 1... e5");
         visible("Open game");
@@ -504,19 +506,18 @@ public class LibraryStatsTest extends BoardTestFixture {
         visible("Starting position");
         checkBoard("e2", Piece.WPAWN, true);
         tap(R.id.replay_next);
-        pressBack();
+        returnFromDialog();
         visible(game);
         openReplay();
         checkBoard("e2", Piece.WPAWN, false);
         tap(R.id.replay_done);
         visible(game);
-        pressBack();
+        returnFromDialog();
         games("All results (1)", 1);
-        pressBack();
-        awaitWindow();
+        returnFromDialog();
         visible("Anna");
         visible("By opponent");
-        pressBack();
+        returnFromDialog();
         onView(withId(R.id.library_search)).inRoot(isDialog()).check(matches(withText("Club")));
         tap(android.R.id.button2);
         assertFalse(board.flipped);
@@ -550,8 +551,8 @@ public class LibraryStatsTest extends BoardTestFixture {
         checkBoard("g7", Piece.BKING, false);
         tap(R.id.replay_previous);
         checkBoard("h8", Piece.BKING, false);
-        pressBack();
-        pressBack();
+        returnFromDialog();
+        returnFromDialog();
         onView(withText(second)).inRoot(isDialog()).perform(click());
         openReplay();
         selectedMove(0, 1);
@@ -559,9 +560,9 @@ public class LibraryStatsTest extends BoardTestFixture {
         onView(withId(R.id.replay_next)).inRoot(isDialog()).check(matches(not(isEnabled())));
         tap(R.id.replay_done);
         visible(empty);
-        pressBack();
-        pressBack();
-        pressBack();
+        returnFromDialog();
+        returnFromDialog();
+        returnFromDialog();
         tap(android.R.id.button2);
     }
 
@@ -581,9 +582,9 @@ public class LibraryStatsTest extends BoardTestFixture {
         visible(activity.getString(R.string.stats_missing));
         tap(android.R.id.button1);
         games("White wins (1)", 1);
-        pressBack();
+        returnFromDialog();
         overall(R.id.stats_total, "1 finished · 0 unfinished");
-        pressBack();
+        returnFromDialog();
         tap(android.R.id.button2);
         assertEquals(board, activity.ctrl.libraryPgn());
     }
