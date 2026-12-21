@@ -165,6 +165,10 @@ final class GameLibrary {
             favorites = stars.isChecked();
             search = query.getText().toString();
             String key = search.trim().toLowerCase(Locale.ROOT);
+            // A shorter result list would recenter the window during a tap.
+            // Keep the space already on screen, still bounded by the available
+            // height when the keyboard opens or the display changes.
+            view.setMinimumHeight(view.getHeight());
             items.setNotifyOnChange(false);
             items.clear();
             for (LibraryStore.Entry entry : index.entries)

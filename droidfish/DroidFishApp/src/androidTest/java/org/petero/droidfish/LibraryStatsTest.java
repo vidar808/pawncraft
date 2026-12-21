@@ -1,5 +1,6 @@
 package org.petero.droidfish;
 
+import android.view.KeyEvent;
 import android.view.View;
 import android.widget.ListView;
 
@@ -13,6 +14,7 @@ import org.petero.droidfish.gamelogic.TextIO;
 import java.io.File;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import static androidx.test.espresso.Espresso.onData;
 import static androidx.test.espresso.Espresso.onView;
@@ -50,13 +52,27 @@ public class LibraryStatsTest extends BoardTestFixture {
         assertEquals("", new LibraryPgn("[FEN \"7k/8/8/8/8/8/P7/K7 w - - 0 1\"]\n1. a3 *").openingGroup());
     }
 
+    // Espresso can see the underlying dialog before the outgoing one has
+    // stopped intercepting input. Wait for window events, never repeat the tap.
+    private void awaitWindow() {
+        try {
+            automation.waitForIdle(250, 5000);
+        } catch (TimeoutException e) {
+            throw new AssertionError("Dialog did not settle", e);
+        }
+    }
+
     private void tap(int id) {
-        TestWindows.retry(() -> onView(withId(id)).inRoot(isDialog()).perform(click()));
+        TestWindows.retry(() -> onView(withId(id)).inRoot(isDialog()).check(matches(isDisplayed())));
+        onView(withId(id)).inRoot(isDialog()).perform(click());
+        if (id == android.R.id.button1 || id == android.R.id.button2) awaitWindow();
     }
 
     private void choose(int spinner, String text) {
         tap(spinner);
-        TestWindows.retry(() -> onView(withText(text)).inRoot(isDialog()).perform(click()));
+        visible(text);
+        onView(withText(text)).inRoot(isDialog()).perform(click());
+        awaitWindow();
     }
 
     private void visible(String text) {
@@ -77,6 +93,50 @@ public class LibraryStatsTest extends BoardTestFixture {
                 .check(matches(isDisplayed())));
     }
 
+    private void filterAndOpenStats() {
+        awaitWindow();
+        int[] before = new int[2];
+        onView(withId(R.id.library_stats)).inRoot(isDialog()).check((v, error) -> {
+            if (error != null) throw error;
+            v.getLocationOnScreen(before);
+        });
+        onView(withId(R.id.library_search)).inRoot(isDialog()).perform(replaceText("Club"));
+        // No wait for a window transition here. Removing a row must not move
+        // Stats down to the former position of Undo (issue #79).
+        onView(withId(R.id.library_stats)).inRoot(isDialog()).check((v, error) -> {
+            if (error != null) throw error;
+            int[] after = new int[2];
+            v.getLocationOnScreen(after);
+            assertArrayEquals("Filtering moved Stats", before, after);
+        }).perform(click());
+    }
+
+    private void checkFilteredActions() {
+        tap(R.id.library_undo);
+        visible("Undo last batch edit (2)");
+        tap(android.R.id.button2);
+        tap(R.id.library_search);
+        TestWindows.hideKeyboard();
+        awaitWindow();
+        for (int id : new int[]{R.id.library_favorites, R.id.library_select,
+                R.id.library_filters, R.id.library_stats, R.id.library_undo}) {
+            instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_TAB);
+            onView(withId(id)).inRoot(isDialog()).check(matches(hasFocus()));
+            if (id == R.id.library_stats) {
+                instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_ENTER);
+                overall(R.id.stats_total, "2 finished · 1 unfinished");
+                pressBack();
+                awaitWindow();
+                onView(withId(id)).inRoot(isDialog()).check(matches(hasFocus()));
+            }
+        }
+        instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_ENTER);
+        visible("Undo last batch edit (2)");
+        pressBack();
+        awaitWindow();
+        onView(withId(R.id.library_search)).inRoot(isDialog()).check(matches(withText("Club")));
+    }
+
     @Test public void switchPlayerAndBreakdownWithinSearchPreservingBoardAndUndo() throws Exception {
         String board = activity.ctrl.libraryPgn();
         long token;
@@ -86,8 +146,7 @@ public class LibraryStatsTest extends BoardTestFixture {
             token = db.index().undoToken;
         }
         show();
-        onView(withId(R.id.library_search)).inRoot(isDialog()).perform(replaceText("Club"));
-        tap(R.id.library_stats);
+        filterAndOpenStats();
         overall(R.id.stats_total, "2 finished · 1 unfinished");
         overall(R.id.stats_first, "White wins\n1 · 50%");
         overall(R.id.stats_last, "Black wins\n1 · 50%");
@@ -105,6 +164,7 @@ public class LibraryStatsTest extends BoardTestFixture {
         overall(R.id.stats_total, "2 finished · 1 unfinished");
         tap(android.R.id.button1);
         onView(withId(R.id.library_search)).inRoot(isDialog()).check(matches(withText("Club")));
+        checkFilteredActions();
         tap(android.R.id.button2);
         assertEquals(board, activity.ctrl.libraryPgn());
         try (LibraryStore db = store()) {
@@ -190,6 +250,7 @@ public class LibraryStatsTest extends BoardTestFixture {
         choose(R.id.stats_outcome, "All results (3)");
         games("All results (3)", 3, 2, 1);
         pressBack();
+        awaitWindow();
         onView(withText("B20 Sicilian")).inRoot(isDialog()).perform(click());
         games("All results (1)", 1);
         pressBack();
@@ -212,8 +273,7 @@ public class LibraryStatsTest extends BoardTestFixture {
             label = db.index().entries.get(2).toString();
         }
         show();
-        onView(withId(R.id.library_search)).inRoot(isDialog()).perform(replaceText("Club"));
-        tap(R.id.library_stats);
+        filterAndOpenStats();
         choose(R.id.stats_player, "Anna");
         choose(R.id.stats_breakdown, "By opponent");
         onView(withText("Léo")).inRoot(isDialog()).perform(click());
@@ -224,6 +284,7 @@ public class LibraryStatsTest extends BoardTestFixture {
         pressBack();
         games("Wins (2)", 2, 1);
         pressBack();
+        awaitWindow();
         visible("Anna");
         visible("By opponent");
         choose(R.id.stats_breakdown, "By color");
@@ -405,8 +466,7 @@ public class LibraryStatsTest extends BoardTestFixture {
             label = db.index().entries.get(1).toString();
         }
         show();
-        onView(withId(R.id.library_search)).inRoot(isDialog()).perform(replaceText("Club"));
-        tap(R.id.library_stats);
+        filterAndOpenStats();
         choose(R.id.stats_player, "Anna");
         choose(R.id.stats_breakdown, "By opponent");
         onView(withText("Léo")).inRoot(isDialog()).perform(click());
@@ -453,6 +513,7 @@ public class LibraryStatsTest extends BoardTestFixture {
         pressBack();
         games("All results (1)", 1);
         pressBack();
+        awaitWindow();
         visible("Anna");
         visible("By opponent");
         pressBack();
