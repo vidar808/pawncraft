@@ -10,7 +10,6 @@ import android.widget.BaseAdapter;
 import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
-import android.widget.ListView;
 import android.widget.TextView;
 
 import org.petero.droidfish.gamelogic.LibraryReplay;
@@ -27,7 +26,7 @@ final class LibraryReplayDialog {
     private final LibraryReplay replay;
     private final ChessBoardPlay board;
     private final LinearLayout view;
-    private final ListView history;
+    private final ReplayHistory history;
     private final Moves movesAdapter = new Moves();
     private final List<Integer> annotated = new ArrayList<>();
     private String status;
@@ -174,8 +173,7 @@ final class LibraryReplayDialog {
         view.findViewById(R.id.replay_heading).setContentDescription(
                 activity.getString(R.string.replay_title) + " · " + description(index) + " · " + status);
         movesAdapter.notifyDataSetChanged();
-        history.setItemChecked(index, true);
-        history.setSelectionFromTop(index, 0);
+        history.showMove(index);
         view.findViewById(R.id.replay_start).setEnabled(!replay.atStart());
         View previous = view.findViewById(R.id.replay_previous);
         previous.setEnabled(!replay.atStart());

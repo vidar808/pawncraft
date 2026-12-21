@@ -1,7 +1,9 @@
 package org.petero.droidfish;
 
+import android.graphics.Rect;
 import android.view.KeyEvent;
 import android.view.View;
+import android.widget.LinearLayout;
 import android.widget.ListView;
 
 import org.junit.Rule;
@@ -348,8 +350,24 @@ public class LibraryStatsTest extends BoardTestFixture {
             assertEquals(index, list.getCheckedItemPosition());
             int child = index - list.getFirstVisiblePosition();
             assertTrue(child >= 0 && child < list.getChildCount());
-            assertTrue(list.getChildAt(child).isActivated());
+            View row = list.getChildAt(child);
+            assertTrue(row.isActivated());
+            View line = row.findViewById(R.id.replay_line);
+            Rect visible = new Rect();
+            assertTrue("Selected move is outside history", line.getGlobalVisibleRect(visible));
+            assertEquals("Selected move or variation clipped", line.getHeight(), visible.height());
         });
+    }
+
+    private void historyHeight(int dp) {
+        onView(withId(R.id.replay_history)).inRoot(isDialog()).check((view, error) -> {
+            if (error != null) throw error;
+            LinearLayout.LayoutParams params = (LinearLayout.LayoutParams) view.getLayoutParams();
+            params.weight = dp == 0 ? 1 : 0;
+            params.height = Math.round(dp * view.getResources().getDisplayMetrics().density);
+            view.setLayoutParams(params);
+        });
+        instrumentation.waitForIdleSync();
     }
 
     private void jumpTo(int index) {
@@ -489,7 +507,17 @@ public class LibraryStatsTest extends BoardTestFixture {
         visible("Main line · 1... c5");
         returnFromDialog();
         visible("1. e4!");
+        // 198 px at 320 dpi, the short landscape pane from issue #80.
+        historyHeight(99);
         choose(R.id.replay_next, "Variation 1 · 1... e5");
+        selectedMove(3, 5);
+        visible("1... e5");
+        visible("Variation 1");
+        historyHeight(0);
+        selectedMove(3, 5);
+        historyHeight(99);
+        selectedMove(3, 5);
+        historyHeight(0);
         visible("Open game");
         checkBoard("e5", Piece.BPAWN, true);
         tap(R.id.replay_next);
