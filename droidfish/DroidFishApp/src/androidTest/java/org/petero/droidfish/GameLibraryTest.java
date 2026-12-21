@@ -3,18 +3,24 @@ package org.petero.droidfish;
 import android.app.Activity;
 import android.app.Instrumentation;
 import android.content.Intent;
+import android.content.res.Resources;
 import android.net.Uri;
+import android.os.Bundle;
 import android.os.SystemClock;
 import android.util.TypedValue;
 import android.view.KeyEvent;
+import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.TextView;
 
 import androidx.core.content.FileProvider;
 import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
+import androidx.test.espresso.ViewAssertion;
 import androidx.test.espresso.intent.Intents;
 
+import org.hamcrest.Matcher;
 import org.junit.Before;
 import org.junit.Rule;
 import org.junit.Test;
@@ -108,6 +114,42 @@ public class GameLibraryTest extends BoardTestFixture {
                 .check(matches(isDisplayed())));
     }
 
+    private static String focusName(View focus) {
+        if (focus == null) return "none";
+        try {
+            return focus.getResources().getResourceEntryName(focus.getId());
+        } catch (Resources.NotFoundException e) {
+            // An unnamed layout can take focus when a tap misses the editor.
+            return focus.getClass().getSimpleName();
+        }
+    }
+
+    // Record the actual focus and check the target in the same UI thread callback.
+    private ViewAssertion traceFocus(String phase, Matcher<View> expected) {
+        return (view, error) -> {
+            if (error != null) throw error;
+            View root = view.getRootView();
+            WindowInsetsCompat insets = ViewCompat.getRootWindowInsets(root);
+            Bundle evidence = new Bundle();
+            evidence.putString("libraryFocus", SystemClock.uptimeMillis() + " " + phase +
+                    " target=" + focusName(view) +
+                    " focus=" + focusName(root.findFocus()) + " window=" + root.hasWindowFocus() +
+                    " touch=" + root.isInTouchMode() + " ime=" +
+                    (insets == null ? "unknown" : insets.isVisible(WindowInsetsCompat.Type.ime())));
+            instrumentation.sendStatus(2, evidence);
+            matches(expected).check(view, null);
+        };
+    }
+
+    private void tapSearch() throws TimeoutException {
+        // Let the dialog settle before aiming at the editor.
+        automation.waitForIdle(250, 5000);
+        onView(withId(R.id.library_search)).inRoot(isDialog())
+                .check(traceFocus("before tap", isCompletelyDisplayed()))
+                .perform(click())
+                .check(traceFocus("after tap", hasFocus()));
+    }
+
     private void tabTo(int id, boolean reverse) {
         long now = SystemClock.uptimeMillis();
         // Send the full Shift chord when leaving an editor with an active input method.
@@ -123,17 +165,22 @@ public class GameLibraryTest extends BoardTestFixture {
                     KeyEvent.ACTION_UP, KeyEvent.KEYCODE_SHIFT_LEFT, 0));
         }
         instrumentation.waitForIdleSync();
-        TestWindows.retry(() -> onView(withId(id)).inRoot(isDialog()).check(matches(hasFocus())));
+        TestWindows.retry(() -> onView(withId(id)).inRoot(isDialog())
+                .check(traceFocus(reverse ? "Shift+Tab" : "Tab", hasFocus())));
     }
 
     @Test public void tabVisitsLibraryActionsAndLeavesTheGameList() throws Exception {
         try (LibraryStore db = store()) {
             assertEquals(2, db.add(A + "\n" + B));
         }
+        String before = activity.ctrl.libraryPgn();
         open();
-        tap(R.id.library_search);
+        tapSearch();
         tabTo(R.id.library_files, true);
-        tap(R.id.library_search);
+        // A full-screen keyboard can still cover Search as Files gains focus.
+        // Dismiss it between visits. Each Tab still follows a real editor tap.
+        TestWindows.hideKeyboard();
+        tapSearch();
         tabTo(R.id.library_favorites, false);
         for (int id : new int[]{R.id.library_select, R.id.library_filters, R.id.library_stats,
                 R.id.library_games, android.R.id.button2, android.R.id.button1,
@@ -144,7 +191,28 @@ public class GameLibraryTest extends BoardTestFixture {
         tabTo(android.R.id.button2, true);
         tabTo(R.id.library_games, true);
         tabTo(R.id.library_stats, true);
-        tap(android.R.id.button2);
+
+        onView(withId(R.id.library_search)).inRoot(isDialog()).perform(replaceText("Anna"));
+        tapSearch();
+        tabTo(R.id.library_favorites, false);
+        tabTo(R.id.library_search, true);
+        // On short screens the keyboard can cover Cancel even when Espresso
+        // considers the entire button visible inside the dialog window.
+        TestWindows.hideKeyboard();
+        automation.waitForIdle(250, 5000);
+        onView(withId(R.id.library_search)).inRoot(isDialog()).check(matches(withText("Anna")));
+        onView(withId(android.R.id.button2)).inRoot(isDialog())
+                .check(matches(isCompletelyDisplayed())).perform(click());
+        TestWindows.awaitFocus(instrumentation, activity);
+        assertEquals(before, activity.ctrl.libraryPgn());
+        try (LibraryStore db = store()) {
+            LibraryStore.Index index = db.index();
+            assertEquals(2, index.entries.size());
+            assertEquals(B, db.read(index.entries.get(0).id));
+            assertEquals(A, db.read(index.entries.get(1).id));
+            for (LibraryStore.Entry entry : index.entries)
+                assertFalse(entry.favorite);
+        }
     }
 
     @Test public void shortLibraryScrollsActionsWithoutLosingCancelOrGames() throws Exception {
