@@ -6,6 +6,7 @@ from qa.android.capability_support import grouped_instrumentation
 GROUP_TIMEOUT = 120
 GROUPS = {
     "board": {
+        "view.ExplorationRestoreTest": ["fallbackRequiresFirstFrameAndWindowFocus"],
         "BoardAccessibilityTest": [
             "squaresSelectionLegalMovesAndFlip", "keyboardMovesFollowBothOrientations",
             "illegalMoveIsRejectedByController", "engineTurnHasNoMoveActions",

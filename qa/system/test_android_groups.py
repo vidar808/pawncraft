@@ -156,7 +156,7 @@ def test_overlapping_groups_rejected_before_install():
 
 
 @pytest.mark.parametrize(("suite", "module", "methods"), [
-    ("android-ui", ui, 104),
+    ("android-ui", ui, 105),
     ("android-connections", connections, 39),
     ("android-gameplay-configuration", configuration, 21),
     ("android-talkback", talkback, 8),
@@ -171,7 +171,7 @@ def test_android_suite_coverage_and_deadlines(suite, module, methods):
     # Explicit method filters must include new tests in the selected Java classes.
     source = run.ROOT / "droidfish/DroidFishApp/src/androidTest/java/org/petero/droidfish"
     for cls in {cls for cls, _ in names}:
-        java = (source / f"{cls}.java").read_text()
+        java = source.joinpath(*cls.split(".")).with_suffix(".java").read_text()
         declared = re.findall(r"@Test\s+public\s+void\s+(\w+)\s*\(", java)
         assert sorted(declared) == sorted(method for key, method in names if key == cls)
     test, = [value for key, value in vars(module).items() if key.startswith("test_")]

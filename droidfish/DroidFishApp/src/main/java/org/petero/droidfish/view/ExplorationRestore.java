@@ -6,6 +6,7 @@ import android.view.ViewGroup;
 import android.view.accessibility.AccessibilityEvent;
 
 import androidx.core.view.AccessibilityDelegateCompat;
+import androidx.core.view.OneShotPreDrawListener;
 import androidx.core.view.ViewCompat;
 
 import org.petero.droidfish.R;
@@ -28,6 +29,7 @@ final class ExplorationRestore<T> implements Runnable {
     private final Runnable expire = this::cancel;
     private View content;
     private InitialFocusListener listener;
+    private OneShotPreDrawListener firstFrame;
     private T pending;
     // A replacement view can initially inherit focus from the outgoing window.
     // Its fallback is provisional until a late focus loss, new input or expiry.
@@ -49,6 +51,15 @@ final class ExplorationRestore<T> implements Runnable {
             if (!observeInitialFocus()) {
                 cancel();
                 return;
+            }
+            // A replacement can inherit window focus while it still has zero
+            // bounds. Start the service response interval only once the new
+            // tree can expose its cells, even on a slow main thread.
+            if (!host.isLaidOut() || host.isLayoutRequested()) {
+                firstFrame = OneShotPreDrawListener.add(host, () -> {
+                    firstFrame = null;
+                    windowFocusChanged(host.hasWindowFocus());
+                });
             }
             windowFocusChanged(host.hasWindowFocus());
         } else {
@@ -109,7 +120,7 @@ final class ExplorationRestore<T> implements Runnable {
         }
         if (!initial || stage == Stage.PROVISIONAL) {
             cancel();
-        } else if (host.hasWindowFocus()) {
+        } else if (firstFrame == null && host.hasWindowFocus()) {
             host.removeCallbacks(this);
             host.postDelayed(this, QUIET_MS);
         }
@@ -125,13 +136,18 @@ final class ExplorationRestore<T> implements Runnable {
         if (stage == Stage.PROVISIONAL) return;
         host.removeCallbacks(this);
         host.removeCallbacks(expire);
-        host.postDelayed(expire, focused ? EXPIRY_MS : WINDOW_RETURN_MS);
-        if (focused) host.postDelayed(this, FALLBACK_MS);
+        boolean ready = focused && firstFrame == null;
+        host.postDelayed(expire, ready ? EXPIRY_MS : WINDOW_RETURN_MS);
+        if (ready) host.postDelayed(this, FALLBACK_MS);
     }
 
     void cancel() {
         if (pending == null) return;
         pending = null;
+        if (firstFrame != null) {
+            firstFrame.removeListener();
+            firstFrame = null;
+        }
         if (content != null && ViewCompat.getAccessibilityDelegate(content) == listener)
             content.setAccessibilityDelegate(null);
         content = null;

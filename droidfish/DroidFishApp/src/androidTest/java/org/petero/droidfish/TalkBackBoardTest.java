@@ -1,6 +1,7 @@
 package org.petero.droidfish;
 
 import android.accessibilityservice.AccessibilityServiceInfo;
+import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
@@ -30,6 +31,7 @@ import org.petero.droidfish.activities.EditBoard;
 import org.petero.droidfish.activities.util.ChessBoardEdit;
 import org.petero.droidfish.gamelogic.Piece;
 import org.petero.droidfish.gamelogic.TextIO;
+import org.petero.droidfish.view.AccessibleChessBoard;
 import org.petero.droidfish.view.ChessBoard;
 import org.petero.droidfish.view.MoveListView;
 
@@ -80,6 +82,9 @@ public class TalkBackBoardTest extends BoardTestFixture {
                     new java.io.File(activity.getCacheDir(), "unused")), null);
         });
         awaitRetry(true);
+        // The warning can relayout the board after the window has settled.
+        // Read b1 from the new layout before sending the single exploration.
+        awaitAccessibilityIdle();
         int window = windowId(board);
         explore(window, cellBounds(board, sq("b1")), "b1,");
         Rect bounds = new Rect();
@@ -289,18 +294,31 @@ public class TalkBackBoardTest extends BoardTestFixture {
     }
 
     private void rotateActivity() {
-        ChessBoardPlay old = board;
-        boolean portrait = activity.getResources().getConfiguration().orientation == Configuration.ORIENTATION_PORTRAIT;
-        main(() -> activity.setRequestedOrientation(portrait ? ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+        board = rotate(activity, board);
+    }
+
+    private <T extends AccessibleChessBoard> T rotate(Activity owner, T old) {
+        boolean portrait = owner.getResources().getConfiguration().orientation == Configuration.ORIENTATION_PORTRAIT;
+        traceBoard("Before rotation", old);
+        main(() -> owner.setRequestedOrientation(portrait ? ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
                 : ActivityInfo.SCREEN_ORIENTATION_PORTRAIT));
         long deadline = SystemClock.uptimeMillis() + 10000;
         while (old.isAttachedToWindow() && SystemClock.uptimeMillis() < deadline)
             SystemClock.sleep(50);
         instrumentation.waitForIdleSync();
-        TestWindows.awaitFocus(instrumentation, activity);
-        board = activity.findViewById(R.id.chessboard);
-        assertNotSame(old, board);
-        awaitRotatedWindow(board, portrait);
+        TestWindows.awaitFocus(instrumentation, owner);
+        T replacement = owner.findViewById(old.getId());
+        assertNotSame(old, replacement);
+        traceBoard("Replacement", replacement);
+        awaitRotatedWindow(replacement, portrait);
+        traceBoard("Settled", replacement);
+        return replacement;
+    }
+
+    private void traceBoard(String phase, AccessibleChessBoard target) {
+        main(() -> trace(phase + " " + target.getClass().getSimpleName() + " " +
+                target.getWidth() + "x" + target.getHeight() + " selected=" + target.selectedSquare +
+                " explored=" + target.accessibilityFocus()));
     }
 
     // The first square can briefly have focus after the window stops resizing.
@@ -586,22 +604,18 @@ public class TalkBackBoardTest extends BoardTestFixture {
                     editor.getString(R.string.board_knight));
             exploreAndDoubleTap(start, 64 + Piece.WKNIGHT, editor.getString(R.string.editor_palette_piece, knight));
             exploreAndDoubleTap(start, sq("e4"), "e4,");
-            main(() -> assertEquals(Piece.WKNIGHT, start.pos.getPiece(sq("e4"))));
-            boolean portrait = editor.getResources().getConfiguration().orientation == Configuration.ORIENTATION_PORTRAIT;
-            main(() -> editor.setRequestedOrientation(portrait ? ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
-                    : ActivityInfo.SCREEN_ORIENTATION_PORTRAIT));
-            long deadline = SystemClock.uptimeMillis() + 10000;
-            while (start.isAttachedToWindow() && SystemClock.uptimeMillis() < deadline)
-                SystemClock.sleep(100);
-            instrumentation.waitForIdleSync();
-            TestWindows.awaitFocus(instrumentation, editor);
-            ChessBoardEdit view = editor.findViewById(R.id.eb_chessboard);
-            assertNotSame("Expected a rotated editor", start, view);
-            awaitRotatedWindow(view, portrait);
+            // The palette tool stays selected while TalkBack reads the placed piece.
             main(() -> {
-                assertEquals(sq("e4"), view.accessibilityFocus());
+                assertEquals(-2 - Piece.WKNIGHT, start.selectedSquare);
+                assertEquals(Piece.WKNIGHT, start.pos.getPiece(sq("e4")));
+            });
+            ChessBoardEdit view = rotate(editor, start);
+            main(() -> {
+                assertEquals(-2 - Piece.WKNIGHT, view.selectedSquare);
                 assertEquals(Piece.WKNIGHT, view.pos.getPiece(sq("e4")));
             });
+            awaitRestoredSquare(windowId(view), cellBounds(view, sq("e4")), "e4,");
+            main(() -> assertEquals(sq("e4"), view.accessibilityFocus()));
             exploreAndDoubleTap(view, 64, editor.getString(R.string.editor_palette_piece,
                     editor.getString(R.string.editor_remove_piece)));
             exploreAndDoubleTap(view, sq("e4"), "e4,");
@@ -659,7 +673,7 @@ public class TalkBackBoardTest extends BoardTestFixture {
         int window = windowId(target);
         long start = SystemClock.uptimeMillis();
         AtomicLong changed = new AtomicLong(start);
-        Rect previous = new Rect();
+        Rect previous = new Rect(), previousBoard = new Rect();
         automation.setOnAccessibilityEventListener(event -> {
             int type = event.getEventType();
             if (type == AccessibilityEvent.TYPE_WINDOWS_CHANGED ||
@@ -676,7 +690,14 @@ public class TalkBackBoardTest extends BoardTestFixture {
                     root.recycle();
                 }
                 boolean rotated = wasPortrait ? bounds.width() > bounds.height() : bounds.height() > bounds.width();
-                if (bounds.isEmpty() || !rotated || !bounds.equals(previous)) {
+                Rect boardBounds = new Rect();
+                main(() -> {
+                    if (target.hasWindowFocus() && !target.isLayoutRequested())
+                        target.getGlobalVisibleRect(boardBounds);
+                });
+                if (bounds.isEmpty() || !rotated || !bounds.equals(previous) ||
+                        boardBounds.isEmpty() || !boardBounds.equals(previousBoard)) {
+                    previousBoard.set(boardBounds);
                     previous.set(bounds);
                     changed.set(SystemClock.uptimeMillis());
                 } else if (SystemClock.uptimeMillis() - changed.get() >= 500) {
