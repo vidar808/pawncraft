@@ -1,5 +1,6 @@
 package org.petero.droidfish;
 
+import android.view.View;
 import android.widget.ListView;
 
 import org.junit.Rule;
@@ -291,6 +292,33 @@ public class LibraryStatsTest extends BoardTestFixture {
     private void jumpTo(int index) {
         onData(anything()).inAdapterView(withId(R.id.replay_history)).atPosition(index)
                 .inRoot(isDialog()).perform(click());
+    }
+
+    @Test public void replayPanesReflowOnRepeatedResize() {
+        main(() -> {
+            View dialog = activity.getLayoutInflater().inflate(R.layout.library_replay, null);
+            View surface = dialog.findViewById(R.id.replay_surface);
+            View history = dialog.findViewById(R.id.replay_history);
+            float density = dialog.getResources().getDisplayMetrics().density;
+            // The same dialog stays open through rotation and split-screen changes.
+            for (boolean wide : new boolean[]{false, true, false, true}) {
+                int width = Math.round((wide ? 536 : 296) * density);
+                int height = Math.round((wide ? 240 : 512) * density);
+                dialog.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                        View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY));
+                dialog.layout(0, 0, width, height);
+                assertTrue("Keep room for a full move", history.getHeight() >= Math.round(48 * density));
+                if (wide) {
+                    assertEquals(height - dialog.getPaddingTop() - dialog.getPaddingBottom(),
+                            surface.getHeight());
+                    assertTrue(surface.getWidth() < width / 2);
+                } else {
+                    assertEquals(width - dialog.getPaddingLeft() - dialog.getPaddingRight(),
+                            surface.getWidth());
+                    assertTrue(surface.getHeight() < height / 2);
+                }
+            }
+        });
     }
 
     @Test public void jumpThroughNotesAndNestedAlternatives() throws Exception {

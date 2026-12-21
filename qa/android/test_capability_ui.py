@@ -72,7 +72,7 @@ GROUPS = {
     "replay": {"LibraryStatsTest": [
         "replayBranchesCommentsAndReturnToFilteredReport",
         "replayNoMovesAndBlackToMoveFromCustomStart",
-        "jumpThroughNotesAndNestedAlternatives",
+        "replayPanesReflowOnRepeatedResize", "jumpThroughNotesAndNestedAlternatives",
         "scrollWithoutMovingThenJumpToLateGameAndBack",
     ]},
     "checkpoints": {"GameHistoryTest": [

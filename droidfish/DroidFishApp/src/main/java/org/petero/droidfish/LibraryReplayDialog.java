@@ -2,7 +2,6 @@ package org.petero.droidfish;
 
 import android.app.AlertDialog;
 import android.app.Dialog;
-import android.content.res.Configuration;
 import android.graphics.Typeface;
 import android.view.Gravity;
 import android.view.View;
@@ -37,11 +36,6 @@ final class LibraryReplayDialog {
         this.activity = activity;
         this.replay = replay;
         view = (LinearLayout) activity.getLayoutInflater().inflate(R.layout.library_replay, null);
-        if (activity.getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE) {
-            view.setOrientation(LinearLayout.HORIZONTAL);
-            for (int i = 0; i < view.getChildCount(); i++)
-                view.getChildAt(i).setLayoutParams(new LinearLayout.LayoutParams(0, MATCH_PARENT, 1));
-        }
         history = view.findViewById(R.id.replay_history);
         history.setAdapter(movesAdapter);
         history.setOnItemClickListener((parent, row, index, id) -> jump(index));

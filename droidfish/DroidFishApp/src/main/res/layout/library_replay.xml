@@ -1,4 +1,4 @@
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<org.petero.droidfish.ReplayLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent" android:layout_height="match_parent"
     android:orientation="vertical" android:padding="8dp">
     <FrameLayout android:id="@+id/replay_surface" android:layout_width="match_parent"
@@ -39,4 +39,4 @@
                 android:minHeight="48dp" android:textAllCaps="false" />
         </LinearLayout>
     </LinearLayout>
-</LinearLayout>
+</org.petero.droidfish.ReplayLayout>
