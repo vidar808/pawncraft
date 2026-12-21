@@ -10,12 +10,7 @@ The original signed Play bundle has SHA-256 `e0499da126e77d31bc3c109946b032985c7
 
 ## Disclosure checks before production
 
-Review the [public privacy policy](https://pawncraft.spacetosurf.com/privacy/) and [Google’s Data safety guidance](https://support.google.com/googleplay/android-developer/answer/10787469?hl=en) against the distributed builds. The following references are relative to DroidFishApp/src/main. This is a source review. It does not establish how other operators handle data.
-
-- The library database uses `getNoBackupFilesDir()` in GameLibrary.java. The user can explicitly save a separate unencrypted .pcgames backup from Files → Back up all. This includes games, annotations, collections, tags and favorites. Choose a private location. See res/values/strings.xml and res/xml*/backup_rules.xml plus res/xml/data_extraction_rules.xml for separate Android backup behavior.
-- LichessExplorerBook.java opens HTTPS connections to explorer.lichess.org. Requests can carry FEN, query filters, a player name and color, an app version and a user-provided API token. Review User IDs and in-app search history, and whether any transmitted content qualifies as user-generated data. A player searched for need not be the person using the app. The online explorer requires a token. Requests can recur automatically on cache misses after opt-in. See book/DroidBook.java, book/LichessExplorerBook.java and activities/OpeningExplorerActivity.java under java/org/petero/droidfish.
-- Remote play and analysis send positions, moves, engine settings and applicable authentication data to user-configured servers. A relay receives the session identifier before any optional TLS upgrade. Check who controls the endpoint and any relay, their logging and retention, and whether the chosen protocol protects the connection. Plain TCP is supported alongside TLS. See engine/DroidComputerPlayer.java, engine/NetworkEngine.java and engine/ServerLink.java.
-- Assess collection separately from sharing. Google distinguishes local processing, off-device transmission, temporary processing, and user-directed sharing. An optional feature can still involve collection. Confirm any exemption per data type and recipient before relying on it. Do not claim universal transport encryption solely because HTTPS and TLS are available.
+Use the [Data safety and Families review](../data-safety.md) to check the [public privacy policy](https://pawncraft.spacetosurf.com/privacy/) and Play declarations against every applicable version. Confirm the operator and retention facts before submitting.
 
 ## Internal installation check
 
