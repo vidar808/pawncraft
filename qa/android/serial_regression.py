@@ -60,13 +60,20 @@ def identify(target, name):
     read("shell", "input", "keyevent", "KEYCODE_WAKEUP")
     read("shell", "wm", "dismiss-keyguard")
     read("shell", "settings", "put", "system", "screen_off_timeout", "2147483647")
-    return dict(serial=serial, avd=name, api=api, page_bytes=page,
+    meminfo = read("shell", "cat", "/proc/meminfo")
+    total = re.search(r"^MemTotal:\s+(\d+) kB$", meminfo, re.MULTILINE)
+    if not total:
+        raise RuntimeError(f"Cannot read guest memory on {serial}")
+    return dict(serial=serial, avd=name, api=api, page_bytes=page, mem_total_kib=int(total.group(1)),
                 fingerprint=read("shell", "getprop", "ro.build.fingerprint"))
 
 
 @contextmanager
 def device(target, directory, log):
-    key, api, _ = target
+    key, api, page = target
+    # The 16 KiB Google image at 3 GiB killed the running TalkBack service
+    # between the first double tap and its expected click (issue #44).
+    ram_mib = 6144 if page == 16384 else 3072
     image, port = emu.MATRIX[key]
     name = f"pc{api}_{uuid.uuid4().hex[:12]}"
     env = dict(os.environ, TMPDIR=str(directory), TMP=str(directory), TEMP=str(directory))
@@ -79,11 +86,11 @@ def device(target, directory, log):
     config = directory / "ANDROID_AVD_HOME" / f"{name}.avd/config.ini"
     lines = [line for line in config.read_text().splitlines()
              if not line.startswith(("disk.dataPartition.size=", "hw.ramSize="))]
-    config.write_text("\n".join(lines + ["disk.dataPartition.size=3G", "hw.ramSize=3072", ""]))
+    config.write_text("\n".join(lines + ["disk.dataPartition.size=3G", f"hw.ramSize={ram_mib}", ""]))
     require_idle()
     proc = subprocess.Popen([emu.tool("emulator", "emulator"), "-avd", name, "-port", str(port),
                              "-no-window", "-no-audio", "-no-boot-anim", "-no-snapshot",
-                             "-gpu", "swiftshader_indirect", "-cores", "4", "-memory", "3072",
+                             "-gpu", "swiftshader_indirect", "-cores", "4", "-memory", str(ram_mib),
                              "-no-metrics"], cwd=directory, env=env, stdout=log,
                             stderr=subprocess.STDOUT, start_new_session=True)
     try:
@@ -92,7 +99,9 @@ def device(target, directory, log):
             if proc.poll() is not None:
                 raise RuntimeError(f"{name} exited at boot")
             if emu.ready(key):
-                yield identify(target, name)
+                info = identify(target, name)
+                info["ram_mib"] = ram_mib
+                yield info
                 return
             time.sleep(2)
         raise TimeoutError(f"{name} failed to boot")
@@ -153,6 +162,17 @@ def regression(source, ref, serial, destination):
                 run.terminate_group(proc)
 
 
+def failure_timeline(info, path):
+    """Collect selected events before disposing of a failed regression device."""
+    serial = info["serial"]
+    if output(emu.ADB(), "-s", serial, "emu", "avd", "name").splitlines()[:1] != [info["avd"]]:
+        raise RuntimeError(f"Unexpected AVD on {serial}")
+    timeline = output(emu.ADB(), "-s", serial, "logcat", "-d", "-b", "main", "-b", "system",
+                      "-b", "events", "-v", "monotonic", "-s", "BoardGesture",
+                      "lowmemorykiller", "am_proc_died", "am_kill", "input_focus")
+    path.write_text(timeline + "\n")
+
+
 def matrix(ref, common, root, results, label):
     source = root / "source"
     subprocess.run(["git", "clone", "--quiet", "--shared", "--no-checkout", "--config",
@@ -168,7 +188,14 @@ def matrix(ref, common, root, results, label):
         with tempfile.TemporaryDirectory(dir=root) as avd, (results / f"{key}.log").open("w") as log:
             with device(target, Path(avd), log) as info:
                 (results / f"{key}.json").write_text(json.dumps(info, indent=2) + "\n")
-                regression(source, ref, info["serial"], results / key)
+                try:
+                    regression(source, ref, info["serial"], results / key)
+                except Exception as failure:
+                    try:
+                        failure_timeline(info, results / f"{key}-failure.log")
+                    except Exception as error:
+                        failure.add_note(f"Could not collect device timeline: {error}")
+                    raise
                 subprocess.run(["du", "-shx", "--", avd, str(source)], check=True)
         require_idle()
 

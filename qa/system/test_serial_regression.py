@@ -23,7 +23,7 @@ def host(tmp_path, monkeypatch):
             name = args[args.index("-n") + 1]
             directory = Path(kwargs["env"]["ANDROID_AVD_HOME"]) / (name + ".avd")
             directory.mkdir()
-            (directory / "config.ini").touch()
+            (directory / "config.ini").write_text("hw.ramSize=1536\n")
 
     monkeypatch.setattr(serial, "EVIDENCE", evidence)
     monkeypatch.setattr(serial.subprocess, "run", command)
@@ -60,6 +60,12 @@ def test_dispose_before_next_target_and_keep_evidence(host, monkeypatch, error, 
         assert not owned
         if stopped:
             assert not stopped[-1].exists()
+        avd = args[args.index("-avd") + 1]
+        config = Path(kwargs["env"]["ANDROID_AVD_HOME"]) / (avd + ".avd/config.ini")
+        expected = "6144" if stopped else "3072"
+        assert args[args.index("-memory") + 1] == expected
+        assert [line for line in config.read_text().splitlines() if line.startswith("hw.ramSize=")] == [
+            "hw.ramSize=" + expected]
         owned.append(kwargs["cwd"])
         return SimpleNamespace(poll=lambda: None)
 
@@ -73,7 +79,15 @@ def test_dispose_before_next_target_and_keep_evidence(host, monkeypatch, error, 
 
     monkeypatch.setattr(serial.subprocess, "Popen", launch)
     monkeypatch.setattr(serial.emu, "ready", lambda key: True)
-    monkeypatch.setattr(serial, "identify", lambda t, name: dict(serial=serial.emu.serial(t[0])))
+    monkeypatch.setattr(serial, "identify", lambda t, name: dict(serial=serial.emu.serial(t[0]), avd=name))
+
+    def timeline(info, path):
+        assert owned and info["serial"] == "emulator-5580"
+        if shutdown_error:
+            raise RuntimeError("logcat unavailable")
+        path.write_text("captured")
+
+    monkeypatch.setattr(serial, "failure_timeline", timeline)
 
     def terminate(proc):
         stopped.append(owned.pop())
@@ -96,7 +110,14 @@ def test_dispose_before_next_target_and_keep_evidence(host, monkeypatch, error, 
     assert summary["source"] == "sha" and summary["status"] == status
     assert summary["scratch"] == str(host.scratch)
     if shutdown_error and error:
-        assert summary["notes"] == ["Emulator cleanup also failed: stop timed out"]
+        assert summary["notes"][-1] == "Emulator cleanup also failed: stop timed out"
+        if error is RuntimeError:
+            assert "logcat unavailable" in summary["notes"][0]
+    elif error is RuntimeError:
+        assert (result / "droidfish_test-failure.log").read_text() == "captured"
+    assert json.loads((result / "droidfish_test.json").read_text())["ram_mib"] == 3072
+    if not error and not shutdown_error:
+        assert json.loads((result / "df_api36_16k.json").read_text())["ram_mib"] == 6144
     assert (result / "droidfish_test/log").read_text() == "retained"
     assert host.calls[-1] == ["pawncraft-scratch", "finish", result.name]
     assert sum(c[1] == "check" for c in host.calls) == len(visited)
@@ -144,3 +165,37 @@ def test_unmanaged_storage_is_refused(monkeypatch, tmp_path):
     with pytest.raises(SystemExit) as stopped:
         serial.main()
     assert stopped.value.code == 2
+
+
+@pytest.mark.parametrize("name", ["owned", "replaced"])
+def test_failure_timeline_only_reads_the_owned_device(host, monkeypatch, name):
+    calls = []
+
+    def read(*args):
+        calls.append(args[3])
+        assert args[1:3] == ("-s", "emulator-5568")
+        if args[3] == "emu":
+            return name + "\nOK"
+        assert args[3] == "logcat" and "-d" in args and "-s" in args[4:]
+        assert "BoardGesture" in args and "lowmemorykiller" in args
+        return "77.961 lowmemorykiller"
+
+    monkeypatch.setattr(serial, "output", read)
+    info = dict(serial="emulator-5568", avd="owned")
+    log = host.evidence / "failure.log"
+    if name == "owned":
+        serial.failure_timeline(info, log)
+        assert log.read_text() == "77.961 lowmemorykiller\n"
+    else:
+        with pytest.raises(RuntimeError, match="Unexpected AVD"):
+            serial.failure_timeline(info, log)
+        assert calls == ["emu"] and not log.exists()
+
+
+def test_device_reports_guest_memory(monkeypatch):
+    def read(serial_number, *args):
+        reply = {"name": "owned", "ro.build.version.sdk": "36", "PAGESIZE": "16384",
+                 "/proc/meminfo": "MemTotal:        6072044 kB\nMemFree: 123 kB\n"}.get(args[-1], "")
+        return subprocess.CompletedProcess(args, 0, stdout=reply)
+    monkeypatch.setattr(serial.emu, "adb", read)
+    assert serial.identify(serial.TARGETS[1], "owned")["mem_total_kib"] == 6072044
