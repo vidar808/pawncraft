@@ -1,61 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Confine the save warning to the controls side of either landscape layout. -->
-<androidx.coordinatorlayout.widget.CoordinatorLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/play_side_panel"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
-    android:layout_height="match_parent">
+    android:layout_height="match_parent"
+    android:orientation="vertical">
 
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:orientation="vertical">
+    <include
+        android:layout_width="fill_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="0dp"
+        layout="@layout/title" />
 
-        <include
-            android:layout_width="fill_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="0dp"
-            layout="@layout/title" />
-
-        <include layout="@layout/play_controls" />
-
-        <view
-            class="org.petero.droidfish.view.MyRelativeLayout"
-            android:orientation="vertical"
-            android:layout_width="fill_parent"
-            android:layout_height="fill_parent">
-
-            <ScrollView
-                android:id="@+id/scrollView"
-                android:layout_above="@+id/scrollViewBot"
-                android:layout_width="fill_parent"
-                android:layout_height="fill_parent">
-
-                <view
-                    class="org.petero.droidfish.view.MoveListView"
-                    android:id="@+id/moveList"
-                    android:layout_width="fill_parent"
-                    android:layout_height="wrap_content"
-                    android:includeFontPadding="true"
-                    android:padding="0dp" />
-            </ScrollView>
-
-            <view
-                class="org.petero.droidfish.view.MyScrollView"
-                android:id="@+id/scrollViewBot"
-                android:layout_alignParentBottom="true"
-                android:layout_width="fill_parent"
-                android:layout_height="wrap_content">
-
-                <TextView
-                    android:id="@+id/thinking"
-                    android:tag="thinking"
-                    android:layout_width="fill_parent"
-                    android:layout_height="wrap_content"
-                    android:includeFontPadding="true"
-                    android:fontFamily="monospace"
-                    android:typeface="monospace"
-                    android:textSize="12sp" />
-            </view>
-        </view>
-    </LinearLayout>
-</androidx.coordinatorlayout.widget.CoordinatorLayout>
+    <include layout="@layout/play_controls" />
+    <include layout="@layout/play_history" />
+</LinearLayout>

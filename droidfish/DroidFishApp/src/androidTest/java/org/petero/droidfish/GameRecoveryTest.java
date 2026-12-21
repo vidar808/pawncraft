@@ -39,6 +39,7 @@ import java.util.concurrent.TimeUnit;
 
 import static androidx.test.espresso.Espresso.onView;
 import static androidx.test.espresso.action.ViewActions.click;
+import static androidx.test.espresso.assertion.ViewAssertions.matches;
 import static androidx.test.espresso.matcher.ViewMatchers.isCompletelyDisplayed;
 import static androidx.test.espresso.matcher.ViewMatchers.isDisplayed;
 import static androidx.test.espresso.matcher.ViewMatchers.withId;
@@ -310,25 +311,34 @@ public class GameRecoveryTest extends BoardTestFixture {
         }, Press.FINGER));
     }
 
-    private void checkWarning(int message, int panelId) {
+    private void checkWarning(int message) {
         awaitSaveWarning(message);
         main(() -> {
             TextView text = activity.findViewById(com.google.android.material.R.id.snackbar_text);
             View action = activity.findViewById(com.google.android.material.R.id.snackbar_action);
             Rect panel = new Rect(), playingArea = new Rect();
-            View host = activity.findViewById(panelId);
+            View host = activity.findViewById(R.id.save_panel);
             assertNotNull(host);
             assertTrue(TestWindows.visibleBounds(host, panel));
             assertTrue(TestWindows.visibleBounds(board, playingArea));
             assertFalse(Rect.intersects(panel, playingArea));
             assertTrue(playingArea.width() > 0 && playingArea.height() > 0);
-            if (panelId == R.id.portrait_save_panel) {
-                for (int id : new int[]{R.id.buttons, R.id.turnRow, R.id.status}) {
-                    View control = activity.findViewById(id);
-                    Rect bounds = new Rect();
-                    assertTrue(isCompletelyDisplayed().matches(control));
-                    assertTrue(TestWindows.visibleBounds(control, bounds));
-                    assertTrue(bounds.bottom <= panel.top);
+            for (int id : new int[]{R.id.buttons, R.id.turnRow, R.id.status,
+                    R.id.white_clock, R.id.black_clock}) {
+                View control = activity.findViewById(id);
+                Rect bounds = new Rect();
+                assertTrue(isCompletelyDisplayed().matches(control));
+                assertTrue(TestWindows.visibleBounds(control, bounds));
+                assertTrue(bounds.bottom <= panel.top);
+            }
+            // The old side-panel overlay left keyboard and TalkBack stops behind
+            // the warning even when the board and Retry were both usable.
+            for (int id : new int[]{R.id.scrollView, R.id.scrollViewBot}) {
+                View pane = activity.findViewById(id);
+                Rect bounds = new Rect();
+                if (pane.isShown() && pane.hasFocusable()) {
+                    assertTrue(TestWindows.visibleBounds(pane, bounds));
+                    assertFalse(Rect.intersects(bounds, panel));
                 }
             }
             Rect messageBounds = new Rect(), retryBounds = new Rect();
@@ -357,29 +367,30 @@ public class GameRecoveryTest extends BoardTestFixture {
 
     @Test public void portraitWarningsLeaveTurnAndToolbarReachable() throws Exception {
         requestOrientation(Configuration.ORIENTATION_PORTRAIT);
-        exerciseWarnings(R.id.portrait_save_panel);
+        exerciseWarnings();
         onView(withId(R.id.flipButton)).perform(click());
         main(() -> assertTrue(board.flipped));
-        checkWarning(R.string.game_recovery_failed, R.id.portrait_save_panel);
+        checkWarning(R.string.game_recovery_failed);
         retryCurrentGame();
     }
 
     @Test public void landscapeWarningsLeaveBothHomeRanksPlayable() throws Exception {
         requestOrientation(Configuration.ORIENTATION_LANDSCAPE);
-        exerciseWarnings(R.id.play_side_panel);
+        exerciseWarnings();
         main(() -> {
             preferences.edit().putBoolean("leftHanded", true).apply();
             rebuildBoard();
             board.setFlipped(true);
         });
-        checkWarning(R.string.game_recovery_failed, R.id.play_side_panel);
+        checkWarning(R.string.game_recovery_failed);
         tapSquare("b8");
         tapSquare("c6");
         main(() -> assertEquals(Piece.BKNIGHT, board.pos.getPiece(sq("c6"))));
         retryCurrentGame();
+        onView(withId(R.id.moveList)).check(matches(isDisplayed()));
     }
 
-    private void exerciseWarnings(int panelId) throws Exception {
+    private void exerciseWarnings() throws Exception {
         GameStateStore failing = unwritablePreferences(backup);
         main(() -> {
             preferences.edit().putBoolean("leftHanded", false).apply();
@@ -387,13 +398,13 @@ public class GameRecoveryTest extends BoardTestFixture {
             move("e2e4");
             saves(activity).save(failing, activity.ctrl.toByteArray());
         });
-        checkWarning(R.string.game_recovery_copy, panelId);
+        checkWarning(R.string.game_recovery_copy);
         assertTrue(backup.delete());
         main(() -> {
             move("e7e5");
             saves(activity).save(failing, null);
         });
-        checkWarning(R.string.game_recovery_failed, panelId);
+        checkWarning(R.string.game_recovery_failed);
         tapSquare("b1");
         tapSquare("c3");
         main(() -> assertEquals(Piece.WKNIGHT, board.pos.getPiece(sq("c3"))));

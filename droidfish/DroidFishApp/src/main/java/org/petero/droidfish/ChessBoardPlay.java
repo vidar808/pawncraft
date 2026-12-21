@@ -118,7 +118,7 @@ public class ChessBoardPlay extends AccessibleChessBoard {
                 + font.bottom - font.descent + status.getCompoundPaddingTop()
                 + status.getCompoundPaddingBottom();
         int reserved = statusHeight + 2 * moves.getLineHeight();
-        ViewGroup warning = parent.findViewById(R.id.portrait_save_panel);
+        ViewGroup warning = parent.findViewById(R.id.save_panel);
         if (warning != null && warning.getChildCount() > 0) {
             // Spend the history space first. Only a taller warning or wrapped turn
             // should need any of the board's space.

@@ -69,7 +69,7 @@ If you are running on battery power, it is recommended that you change settings 
     <string name="load_position">Load position from file</string>
     <string name="load_scid_game">Load game from Scid file</string>
     <string name="load_del_game">Load deleted game</string>
-    <!-- Compact portrait has room for a single line beside Retry. -->
+    <!-- Keep both save outcomes distinct beside Retry on compact screens. -->
     <string name="game_recovery_copy">Recovery copy only</string>
     <string name="game_recovery_failed">Unsaved changes</string>
     <string name="retry_game_save">Retry</string>

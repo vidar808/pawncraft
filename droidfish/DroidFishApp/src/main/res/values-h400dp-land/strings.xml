@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Leave room for the turn indicator above Retry on short screens. -->
+    <!-- Only add the recovery instructions when the side panel has room at large text sizes. -->
     <string name="game_recovery_copy">Autosave failed. A recovery copy is saved here. Check free space.</string>
     <string name="game_recovery_failed">Unsaved changes. Keep this game open. Retry or export a PGN.</string>
 </resources>

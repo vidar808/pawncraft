@@ -179,7 +179,6 @@ public class DroidFish extends AppCompatActivity
     private TextView status;
     private GameStatus boardStatus;
     private MoveListView moveList;
-    private View thinkingScroll;
     private TextView thinking;
     private EvalBar evalBar;
     private TextView modeButton;
@@ -938,14 +937,13 @@ public class DroidFish extends AppCompatActivity
         }
         test.setOnClickListener(v -> testConnection(ctrl.getEngine(), false));
         moveList = findViewById(R.id.moveList);
-        View history = findViewById(R.id.portrait_history);
-        if (history != null) {
-            // Don't expose a sliver of a move as a touch or accessibility target.
-            history.addOnLayoutChangeListener((v, l, t, r, b, oldL, oldT, oldR, oldB) ->
-                    v.setVisibility(b - t < moveList.getLineHeight() ? View.INVISIBLE : View.VISIBLE));
-        }
-        thinkingScroll = findViewById(R.id.scrollViewBot);
+        // History shares the space below the turn with Retry in both orientations.
+        // INVISIBLE skips clipped focus targets but keeps measuring for recovery.
+        findViewById(R.id.play_history).addOnLayoutChangeListener((v, l, t, r, b, oldL, oldT, oldR, oldB) ->
+                v.setVisibility(b - t < moveList.getLineHeight() ? View.INVISIBLE : View.VISIBLE));
         thinking = findViewById(R.id.thinking);
+        findViewById(R.id.scrollViewBot).addOnLayoutChangeListener((v, l, t, r, b, oldL, oldT, oldR, oldB) ->
+                v.setVisibility(b - t < thinking.getLineHeight() ? View.INVISIBLE : View.VISIBLE));
         evalBar = findViewById(R.id.evalBar);
         defaultThinkingListTypeFace = thinking.getTypeface();
         status.setFocusable(false);
@@ -1090,8 +1088,7 @@ public class DroidFish extends AppCompatActivity
         if (result == GameStateStore.Result.SAVED) return;
         int message = result == GameStateStore.Result.BACKUP
                 ? R.string.game_recovery_copy : R.string.game_recovery_failed;
-        View panel = findViewById(R.id.portrait_save_panel);
-        if (panel == null) panel = findViewById(R.id.play_side_panel);
+        View panel = findViewById(R.id.save_panel);
         Snackbar warning = Snackbar.make(panel, message, Snackbar.LENGTH_INDEFINITE);
         saveWarning = warning;
         TextView text = warning.getView().findViewById(com.google.android.material.R.id.snackbar_text);
