@@ -256,8 +256,8 @@ public class GameRecoveryTest extends BoardTestFixture {
     }
 
     private void awaitSaveWarning(int message) {
-        // Both messages have a Retry. Wait for this warning and its full
-        // click target together, without clicking during the slide-in.
+        // A wrapped message can still be sliding into view when Retry
+        // is fully visible. Wait for both before measuring or tapping.
         long deadline = SystemClock.uptimeMillis() + 5000;
         boolean[] ready = new boolean[1];
         do {
@@ -265,7 +265,7 @@ public class GameRecoveryTest extends BoardTestFixture {
                 View text = activity.findViewById(com.google.android.material.R.id.snackbar_text);
                 View action = activity.findViewById(com.google.android.material.R.id.snackbar_action);
                 ready[0] = text != null && action != null && withText(message).matches(text)
-                        && isDisplayed().matches(text) && action.isEnabled()
+                        && isCompletelyDisplayed().matches(text) && action.isEnabled()
                         && isCompletelyDisplayed().matches(action);
             });
             if (ready[0]) return;
