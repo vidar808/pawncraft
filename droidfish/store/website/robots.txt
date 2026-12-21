@@ -1,2 +1,4 @@
 User-agent: *
 Allow: /
+
+Sitemap: https://pawncraft.spacetosurf.com/sitemap.xml

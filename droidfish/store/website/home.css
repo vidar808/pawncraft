@@ -1,0 +1,47 @@
+:root {
+  color-scheme: light;
+  --ink: #163a32;
+  --link: #176048;
+  --rule: #cdd5c8;
+  background: #faf8f1;
+  color: var(--ink);
+  font: 1.0625rem/1.6 system-ui, sans-serif;
+}
+* { box-sizing: border-box }
+body { max-width: 66rem; margin: auto; padding: 0 clamp(1.2rem, 5vw, 4rem); overflow-wrap: anywhere }
+a { color: var(--link); text-underline-offset: .2em; text-decoration-thickness: 1px }
+a:hover { text-decoration-thickness: 2px }
+a:focus-visible { outline: 3px solid #b76b1d; outline-offset: 4px }
+.skip { position: absolute; top: -10rem; padding: .5rem; background: white }
+.skip:focus { top: 0 }
+header, nav, footer { display: flex; align-items: center; flex-wrap: wrap; gap: .6rem 1.35rem }
+header, footer { padding-block: 1.3rem; font-size: .92rem }
+header { justify-content: space-between; border-bottom: 1px solid var(--rule) }
+header a { color: var(--ink); font-weight: 600; text-decoration: none }
+header a:hover { text-decoration: underline }
+.brand { display: inline-flex; align-items: center; gap: .45em; font: bold 1.5rem Georgia, serif; letter-spacing: -.04em }
+.brand::before { content: ""; width: .91em; height: .91em; background: repeating-conic-gradient(var(--ink) 0 25%, #bcd2b6 25% 50%) 0 0 / 66.67% 66.67% }
+h1, h2 { margin: 0; font-family: Georgia, serif; font-weight: normal; line-height: 1.05; letter-spacing: -.045em }
+h1 { font-size: clamp(2.6rem, 7.5vw, 5rem) }
+h2 { font-size: clamp(2rem, 4vw, 3rem); margin-bottom: .65em }
+h3 { margin: 0; line-height: 1.35; font-size: 1.1rem }
+p { margin: .7em 0 1em; max-width: 65ch }
+.label { margin: 0 0 1rem; font-weight: 700; color: #805322; font-size: .78rem; letter-spacing: .12em; text-transform: uppercase }
+section { border-bottom: 1px solid var(--rule); padding-block: clamp(2rem, 5vw, 4rem) }
+.intro { display: grid; grid-template-columns: 1.6fr 1fr; align-items: center; gap: 2rem }
+.lead { font-size: 1.18rem; margin-top: 1.2em }
+.action { display: inline-block; padding: .78em 1.15em; margin: .6em 1em .65em 0; border-radius: .4rem; background: var(--ink); color: white; text-decoration: none; font-weight: 650 }
+.action:hover { background: var(--link) }
+.action span { margin-left: .5em }
+.releases { font-size: .91rem; display: inline-block }
+figure { margin: 0; display: grid; justify-items: center; background: radial-gradient(ellipse at center, #dae5d3 0 55%, transparent 55.3%) }
+img { display: block; width: min(75%, 14rem); height: auto; border: .42rem solid #112622; border-radius: 1.35rem; box-shadow: 0 1rem 2rem #163a3226 }
+.guides { display: grid; grid-template-columns: 1fr 1fr; gap: 0 3rem }
+article { padding-top: 1.25rem; border-top: 1px solid var(--rule) }
+article p { font-size: .97rem }
+@media (max-width: 45rem) {
+  .intro, .guides { grid-template-columns: 1fr }
+  .intro { gap: 1.5rem }
+  img { width: min(70%, 12rem) }
+  nav, footer { gap: .75rem }
+}

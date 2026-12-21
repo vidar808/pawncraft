@@ -1,1 +1,1 @@
-Play chess offline, analyze with Stockfish and replay games in your PGN library
+Play chess offline, analyze with Stockfish, replay PGN games and train openings

@@ -1,4 +1,6 @@
-Find the move that changed your game. Step through a saved game, explore a variation and check the position with Stockfish. Your main board stays where you left it while you replay a game from the library.
+Pawncraft is an independent, open-source fork of DroidFish, the chess app created by Peter Österlund and contributors. Play chess offline on Android, analyze positions with Stockfish and practice your openings.
+
+Open a PGN file and step through the game to find the move that changed it. Your main board stays where you left it while you replay a game from the library.
 
 PLAY ON YOUR DEVICE
 • Challenge Stockfish, Rodent IV or Patricia, or play a friend on the same screen.
@@ -28,7 +30,7 @@ Lichess opening sources require your API token. Once enabled, lookups can run au
 
 For remote play or analysis, connect to a compatible UCI server. The server receives positions, moves, engine options and any login details it requires. If you use a relay, it also handles connection and session information. Choose a trusted server and use TLS. Sign-in requires TLS. Plain TCP connections without sign-in are unencrypted.
 
-Pawncraft is based on DroidFish by Peter Österlund and contributors. Requires Android 7.0 or later.
+Requires Android 7.0 or later.
 
 Privacy policy
 https://pawncraft.spacetosurf.com/privacy/
