@@ -154,6 +154,19 @@ public class RouteTestTest {
     }
 
     @Test
+    public void disabledLoginIgnoresOldCredentialsOnPlainTcp() throws Exception {
+        String[] lines = {"NETE", "127.0.0.1", Integer.toString(server.port()), "notls",
+                "old token", "", "none", "old key"};
+        try (ServerLink link = new ServerLink(NetworkProfile.parse(lines), null, 5000,
+                                              mock(NetworkFileLogger.class))) {
+            link.openAny();
+            link.login();
+            assertEquals(server.engines, link.engines());
+            assertEquals(Collections.singletonList("ENGINE_LIST"), server.received);
+        }
+    }
+
+    @Test
     public void serverWithoutLoginIsUsedWithSavedToken() throws Exception {
         useTls();
         token = "old";
