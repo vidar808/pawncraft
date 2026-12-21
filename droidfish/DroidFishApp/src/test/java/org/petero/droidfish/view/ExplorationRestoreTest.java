@@ -2,9 +2,11 @@
 package org.petero.droidfish.view;
 
 import android.view.View;
+import android.view.ViewTreeObserver;
 
 import org.junit.Before;
 import org.junit.Test;
+import org.mockito.ArgumentCaptor;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -31,6 +33,7 @@ public class ExplorationRestoreTest {
         when(host.hasWindowFocus()).thenReturn(true);
         when(host.getRootView()).thenReturn(host);
         when(host.isShown()).thenReturn(true);
+        when(host.isLaidOut()).thenReturn(true);
         when(host.postDelayed(any(), anyLong())).thenAnswer(call -> queue.add(call.getArgument(0)));
         when(host.removeCallbacks(any())).thenAnswer(call -> queue.remove((Runnable)call.getArgument(0)));
     }
@@ -38,6 +41,27 @@ public class ExplorationRestoreTest {
     private void runScheduledRestore() {
         assertTrue(queue.remove(restore));
         restore.run();
+    }
+
+    @Test public void requestedLayoutDefersRestoreEvenOnAPreviouslyLaidOutBoard() {
+        ViewTreeObserver observer = mock(ViewTreeObserver.class);
+        when(host.getViewTreeObserver()).thenReturn(observer);
+        when(observer.isAlive()).thenReturn(true);
+        when(host.isLayoutRequested()).thenReturn(true);
+
+        restore.schedule("e2", true);
+        restore.focusAssigned(true);  // A default target before the replacement layout.
+        assertFalse(queue.contains(restore));
+        ArgumentCaptor<ViewTreeObserver.OnPreDrawListener> draw =
+                ArgumentCaptor.forClass(ViewTreeObserver.OnPreDrawListener.class);
+        verify(observer).addOnPreDrawListener(draw.capture());
+
+        when(host.isLayoutRequested()).thenReturn(false);
+        draw.getValue().onPreDraw();
+        verify(observer).removeOnPreDrawListener(draw.getValue());
+        runScheduledRestore();
+        assertEquals(singletonList("e2"), restored);
+        assertTrue(queue.isEmpty());
     }
 
     @Test public void rotationCanLoseWindowBeforeFirstRestore() {
