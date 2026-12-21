@@ -130,11 +130,12 @@ Record the device model, Android version and ABI with the results in [issue #3](
 
 ### Release outputs
 
-The [release workflow](../.github/workflows/release.yml) checks engine coverage, Play permissions and model packaging. For signed builds, it exports the public certificate from the configured signing alias before the build. The inspector checks every APK against that certificate and runs strict JAR verification with a temporary public trust store for the bundle. This supports a self-signed upload certificate without modifying Java’s global trust store.
+The [release workflow](../.github/workflows/release.yml) checks engine coverage, Play permissions and model packaging. For signed builds, it exports the public certificate from the configured signing alias before the build. The workflow compares it with [the pinned SHA-256](release-signer.sha256) of the public upload certificate from the [Pawncraft 1.0 (104) bundle](https://github.com/vidar808/pawncraft/issues/15) before starting Gradle. The inspector checks every APK against that certificate and runs strict JAR verification with a temporary public trust store for the bundle. This supports a self-signed upload certificate without modifying Java’s global trust store.
 
-For local verification, obtain the expected certificate independently of the APKs or bundle. For example, the signing owner can export it with `keytool -exportcert -keystore release.jks -alias "$KEY_ALIAS" -file release.der`. The verifier only needs the public DER file.
+For local verification, obtain the expected certificate independently of the APKs or bundle. For example, the signing owner can export it with `keytool -exportcert -keystore release.jks -alias "$KEY_ALIAS" -file release.der`. The verifier only needs the public DER file. Run the following commands from the repository root. An intentional key rotation or a separately signed fork needs its own reviewed fingerprint. Establish it from a known signing identity before updating the pin.
 
 ```bash
+sha256sum --check qa/release-signer.sha256
 out=droidfish/DroidFishApp/build/outputs
 python3 qa/inspect_release.py --apk-dir "$out/apk/release" --bundle "$out"/bundle/play/*.aab \
   --signed true --signer-cert release.der

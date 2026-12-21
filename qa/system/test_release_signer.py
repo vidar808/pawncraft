@@ -81,3 +81,14 @@ def test_failed_bundle_verification_stops_release_and_cleans_up(tools, monkeypat
         release.verify_signatures(list(signers), "app.aab", cert)
     assert error.value.returncode == 4
     assert not Path(calls[-1][calls[-1].index("-keystore") + 1]).exists()
+
+
+def test_release_workflow_checks_the_recorded_upload_certificate_before_signing():
+    root = Path(__file__).resolve().parents[2]
+    workflow = (root / ".github/workflows/release.yml").read_text()
+    pin = (root / "qa/release-signer.sha256").read_text().split()
+    assert len(pin) == 2 and len(bytes.fromhex(pin[0])) == 32 and pin[1] == "release.der"
+    export = workflow.index('keytool -exportcert')
+    verify = workflow.index('sha256sum --check "$GITHUB_WORKSPACE/qa/release-signer.sha256"')
+    configure = workflow.index('echo "RELEASE_STORE_FILE=')
+    assert export < verify < configure

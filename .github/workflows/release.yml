@@ -50,6 +50,7 @@ jobs:
             echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/release.jks"
             keytool -exportcert -keystore "$RUNNER_TEMP/release.jks" -alias "$KEY_ALIAS" \
               -storepass:env STORE_PASSWORD -file "$RUNNER_TEMP/release.der"
+            (cd "$RUNNER_TEMP" && sha256sum --check "$GITHUB_WORKSPACE/qa/release-signer.sha256")
             {
               echo "RELEASE_STORE_FILE=$RUNNER_TEMP/release.jks"
               echo "RELEASE_STORE_PASSWORD=$STORE_PASSWORD"
