@@ -4,10 +4,18 @@ import android.content.Context;
 import android.content.ContextWrapper;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.ActivityInfo;
+import android.content.res.Configuration;
+import android.graphics.Rect;
 import android.os.Bundle;
 import android.os.SystemClock;
 import android.view.View;
+import android.view.accessibility.AccessibilityNodeInfo;
+import android.widget.TextView;
 
+import androidx.test.espresso.action.GeneralClickAction;
+import androidx.test.espresso.action.Press;
+import androidx.test.espresso.action.Tap;
 import androidx.test.runner.lifecycle.ActivityLifecycleCallback;
 import androidx.test.runner.lifecycle.ActivityLifecycleMonitor;
 import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry;
@@ -18,6 +26,7 @@ import org.junit.Before;
 import org.junit.Test;
 import org.petero.droidfish.GameStateStore.Result;
 import org.petero.droidfish.gamelogic.Game;
+import org.petero.droidfish.gamelogic.Piece;
 import org.petero.droidfish.gamelogic.TextIO;
 
 import java.io.File;
@@ -32,6 +41,7 @@ import static androidx.test.espresso.Espresso.onView;
 import static androidx.test.espresso.action.ViewActions.click;
 import static androidx.test.espresso.matcher.ViewMatchers.isCompletelyDisplayed;
 import static androidx.test.espresso.matcher.ViewMatchers.isDisplayed;
+import static androidx.test.espresso.matcher.ViewMatchers.withId;
 import static androidx.test.espresso.matcher.ViewMatchers.withText;
 import static org.junit.Assert.*;
 
@@ -285,6 +295,74 @@ public class GameRecoveryTest extends BoardTestFixture {
             assertFalse(store().restore(null, activity.ctrl));
             assertEquals(position, activity.ctrl.getFEN());
         });
+    }
+
+    private void tapSquare(String square) {
+        // Use the accessible square bounds, but send real touch events through the window.
+        onView(withId(R.id.chessboard)).perform(new GeneralClickAction(Tap.SINGLE, view -> {
+            AccessibilityNodeInfo node = view.getAccessibilityNodeProvider()
+                    .createAccessibilityNodeInfo(sq(square));
+            Rect bounds = new Rect();
+            node.getBoundsInScreen(bounds);
+            assertTrue(node.isVisibleToUser() && node.isClickable());
+            node.recycle();
+            return new float[]{bounds.centerX(), bounds.centerY()};
+        }, Press.FINGER));
+    }
+
+    private void checkLandscapeWarning(int message) {
+        awaitSaveWarning(message);
+        main(() -> {
+            TextView text = activity.findViewById(com.google.android.material.R.id.snackbar_text);
+            View action = activity.findViewById(com.google.android.material.R.id.snackbar_action);
+            Rect panel = new Rect(), playingArea = new Rect();
+            View side = activity.findViewById(R.id.play_side_panel);
+            assertNotNull(side);
+            assertTrue(TestWindows.visibleBounds(side, panel));
+            assertTrue(TestWindows.visibleBounds(board, playingArea));
+            assertFalse(Rect.intersects(panel, playingArea));
+            assertTrue(isCompletelyDisplayed().matches(text));
+            assertEquals(0, text.getLayout().getEllipsisCount(text.getLineCount() - 1));
+            assertTrue(action.isFocusable() && action.isClickable());
+            assertTrue(action.getHeight() >= Math.round(48 * action.getResources().getDisplayMetrics().density));
+        });
+    }
+
+    @Test public void landscapeWarningsLeaveBothHomeRanksPlayable() throws Exception {
+        main(() -> activity.setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE));
+        long deadline = SystemClock.uptimeMillis() + 10000;
+        while (activity.getResources().getConfiguration().orientation != Configuration.ORIENTATION_LANDSCAPE
+                && SystemClock.uptimeMillis() < deadline)
+            SystemClock.sleep(50);
+        instrumentation.waitForIdleSync();
+        TestWindows.awaitFocus(instrumentation, activity);
+        GameStateStore failing = unwritablePreferences(backup);
+        main(() -> {
+            preferences.edit().putBoolean("leftHanded", false).apply();
+            rebuildBoard();
+            move("e2e4");
+            saves(activity).save(failing, activity.ctrl.toByteArray());
+        });
+        checkLandscapeWarning(R.string.game_recovery_copy);
+        assertTrue(backup.delete());
+        main(() -> {
+            move("e7e5");
+            saves(activity).save(failing, null);
+        });
+        checkLandscapeWarning(R.string.game_recovery_failed);
+        tapSquare("b1");
+        tapSquare("c3");
+        main(() -> {
+            assertEquals(Piece.WKNIGHT, board.pos.getPiece(sq("c3")));
+            preferences.edit().putBoolean("leftHanded", true).apply();
+            rebuildBoard();
+            board.setFlipped(true);
+        });
+        checkLandscapeWarning(R.string.game_recovery_failed);
+        tapSquare("b8");
+        tapSquare("c6");
+        main(() -> assertEquals(Piece.BKNIGHT, board.pos.getPiece(sq("c6"))));
+        retryCurrentGame();
     }
 
     private static GameSaveQueue saves(DroidFish board) {

@@ -15,62 +15,12 @@
             android:layout_width="match_parent"
             android:layout_height="match_parent">
 
-            <LinearLayout
-                android:orientation="vertical"
-                android:layout_marginRight="2dp"
+            <include
+                layout="@layout/play_side_panel"
+                android:layout_width="0dp"
                 android:layout_weight="1"
-                android:layout_width="0dip"
-                android:layout_height="fill_parent"
-                android:paddingRight="1dp">
-
-                <include
-                    android:layout_width="fill_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="0dp"
-                    layout="@layout/title" />
-
-                <include layout="@layout/play_controls" />
-
-                <view
-                    class="org.petero.droidfish.view.MyRelativeLayout"
-                    android:orientation="vertical"
-                    android:layout_width="fill_parent"
-                    android:layout_height="fill_parent">
-
-                    <ScrollView
-                        android:id="@+id/scrollView"
-                        android:layout_above="@+id/scrollViewBot"
-                        android:layout_width="fill_parent"
-                        android:layout_height="fill_parent">
-
-                        <view
-                            class="org.petero.droidfish.view.MoveListView"
-                            android:id="@+id/moveList"
-                            android:layout_width="fill_parent"
-                            android:layout_height="wrap_content"
-                            android:includeFontPadding="true"
-                            android:padding="0dp" />
-                    </ScrollView>
-
-                    <view
-                        class="org.petero.droidfish.view.MyScrollView"
-                        android:id="@+id/scrollViewBot"
-                        android:layout_alignParentBottom="true"
-                        android:layout_width="fill_parent"
-                        android:layout_height="wrap_content">
-
-                        <TextView
-                            android:id="@+id/thinking"
-                            android:tag="thinking"
-                            android:layout_width="fill_parent"
-                            android:layout_height="wrap_content"
-                            android:includeFontPadding="true"
-                            android:fontFamily="monospace"
-                            android:typeface="monospace"
-                            android:textSize="12sp" />
-                    </view>
-                </view>
-            </LinearLayout>
+                android:layout_height="match_parent"
+                android:layout_marginRight="3dp" />
 
             <view
                 class="org.petero.droidfish.view.EvalBar"

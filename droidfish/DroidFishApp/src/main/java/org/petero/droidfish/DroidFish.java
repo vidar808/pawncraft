@@ -1084,10 +1084,18 @@ public class DroidFish extends AppCompatActivity
         if (result == GameStateStore.Result.SAVED) return;
         int message = result == GameStateStore.Result.BACKUP
                 ? R.string.game_recovery_copy : R.string.game_recovery_failed;
-        saveWarning = Snackbar.make(findViewById(R.id.main), message, Snackbar.LENGTH_INDEFINITE);
-        ((TextView)saveWarning.getView().findViewById(com.google.android.material.R.id.snackbar_text))
-                .setMaxLines(5);
-        Snackbar warning = saveWarning;
+        View side = findViewById(R.id.play_side_panel);
+        Snackbar warning = Snackbar.make(side != null ? side : findViewById(R.id.main),
+                message, Snackbar.LENGTH_INDEFINITE);
+        saveWarning = warning;
+        TextView text = warning.getView().findViewById(com.google.android.material.R.id.snackbar_text);
+        text.setMaxLines(side != null ? Integer.MAX_VALUE : 5);
+        if (side != null) {
+            // CoordinatorLayout normally enables swipe dismissal. Keep Retry until the save resolves.
+            warning.setBehavior(new Snackbar.Behavior() {
+                @Override public boolean canSwipeDismissView(View view) { return false; }
+            });
+        }
         warning.setAction(R.string.retry_game_save, v -> {
             // A click can arrive after a replacement or a layout rebuild.
             // Include any edits made since the failure in this same game.

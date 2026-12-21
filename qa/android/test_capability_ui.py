@@ -82,6 +82,7 @@ GROUPS = {
     "save-ownership": {"GameRecoveryTest": [
         "delayedFailureBelongsToPausedBoard", "overlappingBoardSuccessDoesNotEraseFailure",
         "recreatedBoardKeepsFailedSaveAcrossLayoutRebuild", "replacementInvalidatesBackgroundRetry",
+        "landscapeWarningsLeaveBothHomeRanksPlayable",
     ]},
     "history-recovery": {
         "MoveHistoryTest": [
