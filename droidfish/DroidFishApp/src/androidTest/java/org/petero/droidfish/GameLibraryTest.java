@@ -29,6 +29,7 @@ import java.io.IOException;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import static androidx.test.espresso.Espresso.onData;
 import static androidx.test.espresso.Espresso.onView;
@@ -88,6 +89,16 @@ public class GameLibraryTest extends BoardTestFixture {
 
     private void tap(int id) {
         TestWindows.retry(() -> onView(withId(id)).inRoot(isDialog()).perform(click()));
+    }
+
+    private void openFiles() throws TimeoutException {
+        // Filtering or deleting can resize and recenter the dialog. Espresso can see
+        // the new button bounds before a touch at those coordinates reaches Files.
+        automation.waitForIdle(250, 5000);
+        onView(withId(R.id.library_files)).inRoot(isDialog())
+                .check(matches(isCompletelyDisplayed())).perform(click());
+        TestWindows.retry(() -> onView(withId(R.id.library_backup)).inRoot(isDialog())
+                .check(matches(isDisplayed())));
     }
 
     private void choose(String label) {
@@ -180,7 +191,7 @@ public class GameLibraryTest extends BoardTestFixture {
             assertTrue(ViewCompat.isAccessibilityHeading(title));
         });
         onView(withId(R.id.library_import)).inRoot(isDialog()).check(matches(isDisplayed()));
-        tap(R.id.library_files);
+        openFiles();
         onView(withId(R.id.library_backup)).inRoot(isDialog()).check(matches(not(isEnabled())));
         onView(withId(R.id.library_restore)).inRoot(isDialog()).check(matches(isEnabled()));
         tap(android.R.id.button2);
@@ -188,8 +199,9 @@ public class GameLibraryTest extends BoardTestFixture {
         try (LibraryStore db = store()) { db.add(A + "\n" + B); }
         open();
         onView(withId(R.id.library_search)).inRoot(isDialog()).perform(replaceText("missing"));
+        onView(withText(R.string.library_no_matches)).inRoot(isDialog()).check(matches(isDisplayed()));
         onView(withId(R.id.library_import)).inRoot(isDialog()).check(matches(not(isDisplayed())));
-        tap(R.id.library_files);
+        openFiles();
         onView(withId(R.id.library_backup)).inRoot(isDialog()).check(matches(isEnabled()));
         onView(withId(R.id.library_usage)).inRoot(isDialog()).check(matches(not(isDisplayed())));
         tap(R.id.library_storage);
@@ -234,7 +246,7 @@ public class GameLibraryTest extends BoardTestFixture {
             assertEquals(B, db.read(db.index().entries.get(0).id));
         }
         assertEquals(original, activity.ctrl.getFEN());
-        tap(R.id.library_files);
+        openFiles();
         tap(R.id.library_storage);
         onView(withId(R.id.library_usage)).inRoot(isDialog())
                 .check(matches(withText(containsString("1 of 500 games"))));
