@@ -971,6 +971,14 @@ public class DroidFish extends AppCompatActivity
         secondTitleLine.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
 
         cb = findViewById(R.id.chessboard);
+        if (getResources().getConfiguration().orientation == Configuration.ORIENTATION_PORTRAIT) {
+            // The board is measured before its siblings. Its own specs can stay
+            // unchanged when a wrapped warning needs more room, or disappears.
+            ChessBoardPlay board = cb;
+            findViewById(R.id.save_panel).addOnLayoutChangeListener((v, l, t, r, b, oldL, oldT, oldR, oldB) -> {
+                if (b - t != oldB - oldT) board.post(board::requestLayout);
+            });
+        }
         cb.setFocusable(true);
         cb.requestFocus();
         cb.setClickable(true);
