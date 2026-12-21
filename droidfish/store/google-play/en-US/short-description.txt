@@ -1,0 +1,1 @@
+Play chess offline, analyze with Stockfish and replay games in your PGN library

@@ -1,0 +1,35 @@
+Find the move that changed your game. Step through a saved game, explore a variation and check the position with Stockfish. Your main board stays where you left it while you replay a game from the library.
+
+PLAY ON YOUR DEVICE
+• Challenge Stockfish, Rodent IV or Patricia, or play a friend on the same screen.
+• Set the clock, choose a side and adjust the strength where the engine supports it.
+• Play and analyze offline without a Pawncraft account.
+
+BUILD A GAME LIBRARY
+• Save a game or import several games from a PGN file.
+• Search by player or event. Mark favorites and organize games with tags and collections.
+• Filter your games and compare results by opening, player or color. Tap a result in Stats to see the games behind it.
+• Replay a game on a separate board. Jump straight to a comment or follow an annotated variation.
+• Export selected games to PGN. To keep a copy of the whole library, choose Files → Back up all. The backup file is unencrypted, so save it somewhere private.
+
+STUDY A POSITION
+• Follow suggested moves and compare several engine lines.
+• Add comments and variations. Use the board editor or paste a FEN position to start from a particular setup.
+• Explore openings with the offline book and database. Import a PGN repertoire and practice with spaced repetition.
+• Use compatible Syzygy and Gaviota tablebases you supply.
+
+CHOOSE HOW TO NAVIGATE
+Flip the board, use a keyboard or explore the main board with TalkBack. Hear square and piece descriptions, selection feedback and legal destinations.
+
+OPTIONAL ONLINE FEATURES
+Lichess opening sources require your API token. Once enabled, lookups can run automatically as the position changes. Requests send the position, search filters, app version and token to Lichess. Player searches also include the name and color you select.
+
+For remote play or analysis, connect to a compatible UCI server. The server receives positions, moves, engine options and any login details it requires. If you use a relay, it also handles connection and session information. Choose a trusted server and use TLS. Plain TCP connections are unencrypted.
+
+Pawncraft is based on DroidFish by Peter Österlund and contributors. Requires Android 7.0 or later.
+
+Privacy policy
+https://pawncraft.spacetosurf.com/privacy/
+
+Source code and support
+https://github.com/vidar808/pawncraft

@@ -1,0 +1,5 @@
+Save games in a searchable library and organize them with favorites, tags and collections. Back up the library or export selected games.
+
+See results by opening, player or color. Replay a game from Stats and explore annotated variations without changing the main board.
+
+Get clearer feedback when a save fails or an engine reconnects. Use improved keyboard and TalkBack navigation to follow moves.
