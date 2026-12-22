@@ -9,8 +9,11 @@ import android.net.nsd.NsdManager;
 import android.net.nsd.NsdServiceInfo;
 import android.os.SystemClock;
 import android.preference.PreferenceManager;
+import android.view.View;
+import android.widget.TextView;
 
 import androidx.test.platform.app.InstrumentationRegistry;
+import androidx.test.platform.view.inspector.WindowInspectorCompat;
 import androidx.test.runner.AndroidJUnit4;
 
 import org.junit.After;
@@ -281,6 +284,39 @@ public class PairByCodeTest {
         instrumentation.sendStatus(2, evidence);
     }
 
+    // The refresh message exists only between refusal and the original discovery
+    // deadline. An Espresso lookup on the outgoing code dialog can outlast it.
+    private void awaitRefresh() throws Exception {
+        String expected = context.getString(R.string.pair_code_refreshing);
+        long start = SystemClock.uptimeMillis();
+        String[] last = {"no focused message"};
+        boolean[] seen = {false};
+        do {
+            instrumentation.runOnMainSync(() -> {
+                try {
+                    for (View root : WindowInspectorCompat.getGlobalWindowViews()) {
+                        if (!root.hasWindowFocus()) continue;
+                        TextView message = root.findViewById(android.R.id.message);
+                        if (message == null || !isDisplayed().matches(message)) continue;
+                        last[0] = message.getText().toString();
+                        seen[0] = expected.equals(last[0]);
+                    }
+                } catch (WindowInspectorCompat.ViewRetrievalException e) {
+                    throw new AssertionError(e);
+                }
+            });
+            if (seen[0]) {
+                android.os.Bundle evidence = new android.os.Bundle();
+                evidence.putString("pairingFixture", "Refresh visible after " +
+                        (SystemClock.uptimeMillis() - start) + " ms");
+                instrumentation.sendStatus(2, evidence);
+                return;
+            }
+            SystemClock.sleep(50);
+        } while (SystemClock.uptimeMillis() - start < 8000);
+        fail("Expected " + expected + ", last message: " + last[0]);
+    }
+
     @Test public void serverChangesPortDuringDiscovery() throws Exception {
         int oldPort = retiredPort();
         // Keep the retired endpoint visible, as if Android had cached its record.
@@ -290,7 +326,7 @@ public class PairByCodeTest {
             enterCode(CODE, "");
             // Prove that the old port actually refused a connection before the live
             // port is even advertised. Discovery must still be listening.
-            awaitText(R.string.pair_code_refreshing, 8, true);
+            awaitRefresh();
             try (Announcement live = new Announcement(server.port())) {
                 await("paired on the replacement port", 15, () -> paired.isFile() && activity.isDestroyed());
                 assertEquals(4, server.pairingTries);
@@ -305,7 +341,7 @@ public class PairByCodeTest {
             openSettings();
             awaitRetiredService(oldPort);
             enterCode(CODE, "");
-            awaitText(R.string.pair_code_refreshing, 8, true);
+            awaitRefresh();
         }
         try (Announcement live = new Announcement(server.port(), name)) {
             if (android.os.Build.VERSION.SDK_INT < 34 && !paired.isFile()) {
