@@ -20,7 +20,7 @@ import java.util.concurrent.TimeoutException;
 
 import static androidx.test.espresso.Espresso.onData;
 import static androidx.test.espresso.Espresso.onView;
-import static androidx.test.espresso.Espresso.pressBack;
+import static androidx.test.espresso.action.ViewActions.pressBack;
 import static androidx.test.espresso.action.ViewActions.click;
 import static androidx.test.espresso.action.ViewActions.replaceText;
 import static androidx.test.espresso.assertion.ViewAssertions.matches;
@@ -65,7 +65,7 @@ public class LibraryStatsTest extends BoardTestFixture {
     }
 
     private void returnFromDialog() {
-        pressBack();
+        onView(isRoot()).inRoot(TestWindows.focusedDialog()).perform(pressBack());
         awaitWindow();
     }
 
@@ -97,7 +97,7 @@ public class LibraryStatsTest extends BoardTestFixture {
             activity.library = new GameLibrary(activity, file());
             activity.library.show();
         });
-        TestWindows.retry(() -> onView(withId(R.id.library_search)).inRoot(isDialog())
+        TestWindows.retry(() -> onView(withId(R.id.library_search)).inRoot(TestWindows.focusedDialog())
                 .check(matches(isDisplayed())));
     }
 

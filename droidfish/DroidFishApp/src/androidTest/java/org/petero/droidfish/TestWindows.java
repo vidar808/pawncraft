@@ -28,6 +28,14 @@ import android.view.View;
 import androidx.test.espresso.NoMatchingRootException;
 import androidx.test.espresso.NoMatchingViewException;
 import androidx.test.espresso.PerformException;
+import androidx.test.espresso.Root;
+import androidx.test.espresso.matcher.RootMatchers;
+
+import org.hamcrest.Description;
+import org.hamcrest.Matcher;
+import org.hamcrest.TypeSafeMatcher;
+
+import static org.hamcrest.Matchers.allOf;
 
 /** Waits that keep UI tests independent of device speed. On a busy device a
  *  resumed activity can still lack window focus (key and accessibility events then
@@ -48,6 +56,20 @@ final class TestWindows {
                 throw new AssertionError(activity.getClass().getSimpleName() + " window never got focus");
             SystemClock.sleep(50);
         }
+    }
+
+    /** Select the dialog that can receive input. Espresso can otherwise pick a
+     *  covered window and spend its entire timeout waiting for that root. */
+    static Matcher<Root> focusedDialog() {
+        return allOf(RootMatchers.isDialog(), RootMatchers.withDecorView(new TypeSafeMatcher<View>() {
+            @Override protected boolean matchesSafely(View view) {
+                return view.hasWindowFocus();
+            }
+
+            @Override public void describeTo(Description description) {
+                description.appendText("has window focus");
+            }
+        }));
     }
 
     /** Close the on-screen keyboard if it is open: it can cover the dialog's buttons.

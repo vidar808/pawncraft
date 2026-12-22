@@ -127,8 +127,9 @@ public class PgnRecoveryTest extends BoardTestFixture {
         main(() -> activity.onActivityResult(PgnDocuments.EXPORT_GAME, Activity.RESULT_OK,
                 new Intent().setData(Uri.parse("content://pgn.offline/game.pgn"))));
         awaitDialog(R.string.pgn_not_exported);
-        onView(withText(R.string.pgn_export_recovery)).check(matches(isDisplayed()));
-        onView(withId(android.R.id.button2)).perform(click());
+        onView(withText(R.string.pgn_export_recovery)).inRoot(TestWindows.focusedDialog())
+                .check(matches(isDisplayed()));
+        onView(withId(android.R.id.button2)).inRoot(TestWindows.focusedDialog()).perform(click());
         assertUnchanged();
     }
 
