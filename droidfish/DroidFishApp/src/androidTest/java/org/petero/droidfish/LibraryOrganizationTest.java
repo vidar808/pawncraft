@@ -49,16 +49,16 @@ public class LibraryOrganizationTest extends BoardTestFixture {
             assertEquals(19, game.id);
             assertTrue(game.favorite);
             assertTrue(game.groups.isEmpty());
-            assertTrue(game.matches("italian", true, null, null, "*"));
+            assertTrue(game.matches(new LibraryQuery("italian"), true, null, null, "*"));
             db.organize(game.id, new LibraryGroups("League, Practice", "endgame, Tactics"));
         }
         try (LibraryStore db = store("old")) {
             LibraryStore.Entry game = db.index().entries.get(0);
             assertEquals(A, db.read(19));
             assertEquals(A.getBytes(UTF_8).length, db.index().bytes);
-            assertTrue(game.matches("c50", true, "PRACTICE", "tactics", "*"));
-            assertFalse(game.matches("anna", false, "League", "end", "*"));
-            assertFalse(game.matches("anna", false, "League", "endgame", "1-0"));
+            assertTrue(game.matches(new LibraryQuery("tacTics C50 Practice italian"), true, "PRACTICE", "tactics", "*"));
+            assertFalse(game.matches(new LibraryQuery("anna"), false, "League", "end", "*"));
+            assertFalse(game.matches(new LibraryQuery("anna"), false, "League", "endgame", "1-0"));
             assertEquals(0, db.add(A));
             assertEquals(2, db.index().collections.size());
             db.organize(19, LibraryGroups.EMPTY);
@@ -82,7 +82,7 @@ public class LibraryOrganizationTest extends BoardTestFixture {
             db.add(A + "\n" + B);
             for (LibraryStore.Entry entry : db.index().entries) db.organize(entry.id, names);
             LibraryStore.Entry first = db.index().entries.get(0);
-            assertTrue(first.matches("戦術", false, "training", "café", "1-0"));
+            assertTrue(first.matches(new LibraryQuery("戦術"), false, "training", "café", "1-0"));
             db.delete(first.id);
             assertThrows(IOException.class, () -> db.organize(first.id, LibraryGroups.EMPTY));
             assertEquals(1, db.index().collections.size());
@@ -120,7 +120,7 @@ public class LibraryOrganizationTest extends BoardTestFixture {
             assertEquals(A, db.read(id));
             assertEquals(3, game.groups.collections.size());
             assertEquals(3, game.groups.tags.size());
-            assertTrue(game.matches("léo", true, "Local", "戦術", "*"));
+            assertTrue(game.matches(new LibraryQuery("leo 戦術"), true, "Local", "戦術", "*"));
         }
         try (LibraryStore db = store("empty")) {
             db.restore(() -> new ByteArrayInputStream(organized));

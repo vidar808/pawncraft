@@ -25,8 +25,8 @@ final class LibraryOrganization {
 
     void clear() { collection = tag = result = null; }
 
-    boolean matches(LibraryStore.Entry entry, String key, boolean favorites) {
-        return entry.matches(key, favorites, collection, tag, result);
+    boolean matches(LibraryStore.Entry entry, LibraryQuery query, boolean favorites) {
+        return entry.matches(query, favorites, collection, tag, result);
     }
 
     String summary() {

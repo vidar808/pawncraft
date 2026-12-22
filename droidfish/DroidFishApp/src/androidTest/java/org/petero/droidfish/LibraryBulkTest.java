@@ -162,7 +162,7 @@ public class LibraryBulkTest extends BoardTestFixture {
             assertEquals(0, db.index().undoCount);
             assertEquals(1, db.organizeSelected(new long[]{44}, new LibraryGroups("study", "tactic"), true));
             db.undo(db.index().undoToken);
-            assertTrue(db.index().entries.get(0).matches("c40", true, "Study", "Tactic", "*"));
+            assertTrue(db.index().entries.get(0).matches(new LibraryQuery("c40"), true, "Study", "Tactic", "*"));
             assertEquals(A, db.read(44));
         }
     }

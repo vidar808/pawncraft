@@ -31,7 +31,6 @@ import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
-import java.util.Locale;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -164,7 +163,7 @@ final class GameLibrary {
         Runnable filter = () -> {
             favorites = stars.isChecked();
             search = query.getText().toString();
-            String key = search.trim().toLowerCase(Locale.ROOT);
+            LibraryQuery words = new LibraryQuery(search);
             // A shorter result list would recenter the window during a tap.
             // Keep the space already on screen, still bounded by the available
             // height when the keyboard opens or the display changes.
@@ -172,7 +171,7 @@ final class GameLibrary {
             items.setNotifyOnChange(false);
             items.clear();
             for (LibraryStore.Entry entry : index.entries)
-                if (organization.matches(entry, key, favorites))
+                if (organization.matches(entry, words, favorites))
                     items.add(entry);
             items.notifyDataSetChanged();
             empty.setVisibility(items.isEmpty() ? View.VISIBLE : View.GONE);

@@ -10,6 +10,8 @@ Search, **Favorites**, **Files**, **Cancel** and **Save game** stay in place as 
 
 Choose **Menu > Game library > Save game** to keep a PGN copy of the current game with its comments, variations and annotations. Saving a changed game adds another copy. Identical PGN text is skipped. Search by player, event, date or the first few moves and select **Favorites** to narrow the list.
 
+Type words in any order in **Search library**. Each word must match part of the same game. For example, `sicilian polgar` finds a game by Polgár with Sicilian in its opening header. You can mix names, openings, collections and tags. Search ignores case and common Latin accents. Use **Filters** for an exact tag or collection.
+
 Tap a game to preview it. Check **Favorite** to keep it in your favorites. **Open** starts at the initial position in Edit Game mode. To return to the previous board, use **Menu > Game history**. Clearing history leaves saved games alone.
 
 Choose **Files > Storage details** to see the game count and space used across the whole library. Tap **Hide storage details** to collapse it. The list shows a warning when you reach either limit.

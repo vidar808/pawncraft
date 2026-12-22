@@ -298,7 +298,7 @@ public class GameLibraryTest extends BoardTestFixture {
         tap(R.id.library_favorites);
         onView(withId(R.id.library_search)).inRoot(isDialog()).perform(replaceText("lin"));
         onView(withText(R.string.library_no_matches)).inRoot(isDialog()).check(matches(isDisplayed()));
-        onView(withId(R.id.library_search)).inRoot(isDialog()).perform(replaceText("bob"));
+        onView(withId(R.id.library_search)).inRoot(isDialog()).perform(replaceText("bob  CAFE anna"));
         choose("★ Anna");
         onView(withId(R.id.library_delete)).inRoot(isDialog()).perform(scrollTo(), click());
         tap(android.R.id.button2);

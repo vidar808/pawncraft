@@ -19,7 +19,6 @@ import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Set;
 import java.util.TreeSet;
 
@@ -48,12 +47,12 @@ final class LibraryStore extends SQLiteOpenHelper {
             groups = new LibraryGroups(c.getString(4), c.getString(5));
             result = c.getString(6);
             opening = c.getString(7);
-            searchText = (label + "\n" + opening + "\n" + groups.collectionsText() + "\n"
-                    + groups.tagsText()).toLowerCase(Locale.ROOT);
+            searchText = LibraryQuery.fold(label + "\n" + opening + "\n" + groups.collectionsText() + "\n"
+                    + groups.tagsText());
         }
 
-        boolean matches(String key, boolean favorites, String collection, String tag, String outcome) {
-            return (!favorites || favorite) && searchText.contains(key)
+        boolean matches(LibraryQuery query, boolean favorites, String collection, String tag, String outcome) {
+            return (!favorites || favorite) && query.matches(searchText)
                     && (collection == null || groups.collections.contains(collection))
                     && (tag == null || groups.tags.contains(tag))
                     && (outcome == null || outcome.equals(result));
