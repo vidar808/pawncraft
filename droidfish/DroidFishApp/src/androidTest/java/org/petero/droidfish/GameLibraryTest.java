@@ -143,13 +143,18 @@ public class GameLibraryTest extends BoardTestFixture {
         };
     }
 
+    private View lastTabStop;
+
     private void tapSearch() throws TimeoutException {
         // Let the dialog settle before aiming at the editor.
         automation.waitForIdle(250, 5000);
         onView(withId(R.id.library_search)).inRoot(isDialog())
                 .check(traceFocus("before tap", isCompletelyDisplayed()))
                 .perform(click())
-                .check(traceFocus("after tap", hasFocus()));
+                .check((view, error) -> {
+                    traceFocus("after tap", hasFocus()).check(view, error);
+                    lastTabStop = view;
+                });
     }
 
     private void tabTo(int id, boolean reverse) {
@@ -167,8 +172,27 @@ public class GameLibraryTest extends BoardTestFixture {
                     KeyEvent.ACTION_UP, KeyEvent.KEYCODE_SHIFT_LEFT, 0));
         }
         instrumentation.waitForIdleSync();
-        TestWindows.retry(() -> onView(withId(id)).inRoot(isDialog())
-                .check(traceFocus(reverse ? "Shift+Tab" : "Tab", hasFocus())));
+        // An idle main queue can precede the IME returning the key to the
+        // dialog. Only wait while the original control still has focus.
+        // Never send another key or wait through a wrong destination.
+        View source = lastTabStop;
+        View[] focus = new View[1];
+        long deadline = SystemClock.uptimeMillis() + 1000;
+        int samples = 0;
+        while (true) {
+            instrumentation.runOnMainSync(() -> focus[0] = source.getRootView().findFocus());
+            if (focus[0] != source || SystemClock.uptimeMillis() >= deadline) break;
+            samples++;
+            SystemClock.sleep(16);
+        }
+        String phase = (reverse ? "Shift+Tab" : "Tab") + " from=" + focusName(source)
+                + " pending=" + samples + " elapsedMs=" + (SystemClock.uptimeMillis() - now);
+        TestWindows.retry(() -> onView(withId(id)).inRoot(TestWindows.focusedDialog())
+                .check((view, error) -> {
+                    traceFocus(phase, hasFocus()).check(view, error);
+                    assertSame("first focus after Tab", view, focus[0]);
+                    lastTabStop = view;
+                }));
     }
 
     @Test public void tabVisitsLibraryActionsAndLeavesTheGameList() throws Exception {
