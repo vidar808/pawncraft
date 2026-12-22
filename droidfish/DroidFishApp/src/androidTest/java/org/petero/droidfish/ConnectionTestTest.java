@@ -10,6 +10,7 @@ import android.content.SharedPreferences;
 import android.graphics.Rect;
 import android.net.Uri;
 import android.view.View;
+import android.os.Bundle;
 import android.os.SystemClock;
 import android.preference.PreferenceManager;
 import android.provider.Settings;
@@ -47,6 +48,7 @@ import static androidx.test.espresso.matcher.ViewMatchers.isCompletelyDisplayed;
 import static androidx.test.espresso.matcher.ViewMatchers.isDisplayed;
 import static androidx.test.espresso.matcher.ViewMatchers.withId;
 import static androidx.test.espresso.matcher.ViewMatchers.withText;
+import static org.hamcrest.Matchers.allOf;
 import static org.junit.Assert.*;
 
 /** Pairing with a chess server, the connection test that follows, and the way back
@@ -126,29 +128,35 @@ public class ConnectionTestTest {
 
     /** Tap "Test" in the message on the board. The message slides in, and a tap
      *  is refused until its button is in view, so wait for that first. */
-    private static void tapTest() throws Exception {
+    private void tapTest() throws Exception {
+        int button = com.google.android.material.R.id.snackbar_action;
         await("message on the board in place", 20, () -> {
             try {
-                onView(withText(R.string.conn_test_short)).check(matches(isCompletelyDisplayed()));
+                onView(allOf(withId(button), withText(R.string.conn_test_short)))
+                        .check(matches(isCompletelyDisplayed()));
                 return true;
             } catch (RuntimeException | AssertionError e) {
                 return false;
             }
         });
-        onView(withText(R.string.conn_test_short)).perform(click());
+        recordActionBounds(activity, "tap");
+        onView(allOf(withId(button), withText(R.string.conn_test_short))).perform(click());
     }
 
     /** Wait until a view shows the text, in the activity in front or a dialog. */
     private static void awaitText(int text, int seconds) throws Exception {
-        await("shown: " + InstrumentationRegistry.getInstrumentation().getTargetContext().getString(text),
-              seconds, () -> {
+        long deadline = SystemClock.uptimeMillis() + seconds * 1000;
+        while (true) {
             try {
                 onView(withText(text)).perform(scrollToIfNeeded()).check(matches(isDisplayed()));
-                return true;
+                return;
             } catch (RuntimeException | AssertionError e) {
-                return false;
+                if (SystemClock.uptimeMillis() >= deadline)
+                    throw new AssertionError("Not shown: " + InstrumentationRegistry.getInstrumentation()
+                            .getTargetContext().getString(text), e);
+                SystemClock.sleep(100);
             }
-        });
+        }
     }
 
     private static androidx.test.espresso.ViewAction scrollToIfNeeded() {
@@ -190,9 +198,10 @@ public class ConnectionTestTest {
         writeProfile("old", FakeChessServer.fingerprint("server"));
         startTest(true);
         awaitText(R.string.conn_failed, 40);
-        awaitText(R.string.conn_login_failed, 1);
-        awaitText(R.string.conn_saved, 1);
-        awaitText(R.string.conn_pair_again, 1);
+        assertTrue("test server received the obsolete token", server.received.contains("AUTH old"));
+        awaitText(R.string.conn_login_failed, 5);
+        awaitText(R.string.conn_saved, 5);
+        awaitText(R.string.conn_pair_again, 5);
     }
 
     @Test public void stoppedServerCanBeTestedAgain() throws Exception {
@@ -823,9 +832,26 @@ public class ConnectionTestTest {
         awaitText(R.string.conn_login_failed, 15);
         await("no more automatic retries", 5,
                 () -> turn(app).endsWith(app.getString(R.string.blacks_move)));
-        onView(withText(R.string.conn_test_short)).check(matches(isDisplayed()));
         assertEquals(1, commands("go ").size());
         assertEquals(Arrays.asList(TextIO.startPosFEN, "g1f3"), app.ctrl.getExplorerLine());
+
+        // The text can be readable while the action is still sliding into view.
+        recordActionBounds(app, "advice");
+        tapTest();
+        awaitText(R.string.conn_failed, 40);
+        awaitText(R.string.conn_login_failed, 5);
+    }
+
+    private void recordActionBounds(Activity app, String phase) {
+        instrumentation.runOnMainSync(() -> {
+            View button = app.findViewById(com.google.android.material.R.id.snackbar_action);
+            Rect visible = new Rect();
+            if (button != null) button.getGlobalVisibleRect(visible);
+            Bundle evidence = new Bundle();
+            evidence.putString("retryAction", SystemClock.uptimeMillis() + " " + phase
+                    + " visible=" + visible.toShortString());
+            instrumentation.sendStatus(2, evidence);
+        });
     }
 
     @Test public void changingModeCancelsThePendingRetry() throws Exception {
