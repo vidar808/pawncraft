@@ -214,3 +214,35 @@ def test_runner_keeps_deadline_and_partial_group_reason(tmp_path):
     run.verify_device_receipt(result, path, SERIAL, {"app.apk": "digest"})
     assert result["status"] == "timed_out"
     assert "suite deadline exceeded" in result["reason"] and "board: timed out" in result["reason"]
+
+
+@pytest.mark.parametrize(("new_record", "passed"), [
+    ("", True),
+    ("12-22 12:59:13.632 1172 1172 I DEBUG : pid: 12, tid: 13, name: GC  >>> app.pawncraft <<<", False),
+    ("12-22 12:59:13.632 1172 1172 I DEBUG : pid: 12, tid: 13, name: GC  >>> app.pawncraft.other <<<", True),
+])
+def test_api21_late_native_crash(tmp_path, monkeypatch, new_record, passed):
+    from qa.android import run_instrumentation as runner
+
+    old = "12-22 12:00:00.000 1172 1172 I DEBUG : pid: 12, tid: 13, name: GC  >>> app.pawncraft <<<\n"
+    logs = iter([old, old + new_record])
+
+    def execute(cmd, **kwargs):
+        if "logcat" in cmd:
+            assert "-d" in cmd and "-c" not in cmd
+            return result(next(logs))
+        if "getprop" in cmd:
+            return result("21")
+        if "install" in cmd:
+            return result("Success")
+        if "instrument" in cmd:
+            return result(status("sample") + "OK (1 test)\nINSTRUMENTATION_CODE: -1\n")
+        return result("package:android ok")
+
+    monkeypatch.setattr(runner.subprocess, "run", execute)
+    monkeypatch.setattr(runner.time, "sleep", lambda _: None)
+    summary = runner.run(SERIAL, "app.apk", "test.apk", tmp_path)
+    assert summary["ok"] is passed
+    assert summary["completed"] and summary["tests"] == 1
+    assert summary.get("native_crash", False) is not passed
+    assert "pid:" not in (tmp_path / "summary.json").read_text()
