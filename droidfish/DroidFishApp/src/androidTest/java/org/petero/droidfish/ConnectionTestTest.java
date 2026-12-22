@@ -314,6 +314,11 @@ public class ConnectionTestTest {
         preferences.edit().putString("engine", profile.getPath())
                 .putString("gameMode", Integer.toString(GameMode.TWO_PLAYERS)).commit();
         DroidFish app = startApp();
+        // This test injects errors directly. Retire the startup search first so its
+        // real readyok callback cannot dismiss the synthetic error between taps.
+        instrumentation.runOnMainSync(app.ctrl::shutdownEngine);
+        instrumentation.waitForIdleSync();
+        assertEquals(profile.getPath(), app.ctrl.getEngine());
         int button = com.google.android.material.R.id.snackbar_action;
         View[] shown = new View[2];
         instrumentation.runOnMainSync(() -> app.reportEngineError("QA: nothing answered"));
