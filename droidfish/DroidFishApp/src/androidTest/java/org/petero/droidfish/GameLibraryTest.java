@@ -11,6 +11,7 @@ import android.os.SystemClock;
 import android.util.TypedValue;
 import android.view.KeyEvent;
 import android.view.View;
+import android.view.ViewTreeObserver;
 import android.widget.ArrayAdapter;
 import android.widget.LinearLayout;
 import android.widget.ListView;
@@ -157,7 +158,7 @@ public class GameLibraryTest extends BoardTestFixture {
                 });
     }
 
-    private void tabTo(int id, boolean reverse) {
+    private void sendTab(boolean reverse) {
         long now = SystemClock.uptimeMillis();
         // Send the full Shift chord when leaving an editor with an active input method.
         int shift = reverse ? KeyEvent.META_SHIFT_ON | KeyEvent.META_SHIFT_LEFT_ON : 0;
@@ -171,26 +172,39 @@ public class GameLibraryTest extends BoardTestFixture {
             if (reverse) instrumentation.sendKeySync(new KeyEvent(now, SystemClock.uptimeMillis(),
                     KeyEvent.ACTION_UP, KeyEvent.KEYCODE_SHIFT_LEFT, 0));
         }
-        instrumentation.waitForIdleSync();
-        // An idle main queue can precede the IME returning the key to the
-        // dialog. Only wait while the original control still has focus.
-        // Never send another key or wait through a wrong destination.
+    }
+
+    // An idle main queue can precede the IME returning Tab to the dialog.
+    // Observe the first destination, even if focus moves again before Espresso
+    // checks the settled window. Never send another key to get there.
+    private void tabTo(int id, boolean reverse) throws InterruptedException {
         View source = lastTabStop;
-        View[] focus = new View[1];
-        long deadline = SystemClock.uptimeMillis() + 1000;
-        int samples = 0;
-        while (true) {
-            instrumentation.runOnMainSync(() -> focus[0] = source.getRootView().findFocus());
-            if (focus[0] != source || SystemClock.uptimeMillis() >= deadline) break;
-            samples++;
-            SystemClock.sleep(16);
+        CountDownLatch moved = new CountDownLatch(1);
+        View[] first = new View[1];
+        ViewTreeObserver.OnGlobalFocusChangeListener listener = (old, next) -> {
+            if (next != null && next != source && first[0] == null) {
+                first[0] = next;
+                moved.countDown();
+            }
+        };
+        instrumentation.runOnMainSync(() ->
+                source.getViewTreeObserver().addOnGlobalFocusChangeListener(listener));
+        long start = SystemClock.uptimeMillis();
+        boolean observed;
+        try {
+            sendTab(reverse);
+            observed = moved.await(2, TimeUnit.SECONDS);
+        } finally {
+            instrumentation.runOnMainSync(() ->
+                    source.getViewTreeObserver().removeOnGlobalFocusChangeListener(listener));
         }
         String phase = (reverse ? "Shift+Tab" : "Tab") + " from=" + focusName(source)
-                + " pending=" + samples + " elapsedMs=" + (SystemClock.uptimeMillis() - now);
+                + " first=" + focusName(first[0]) + " elapsedMs=" + (SystemClock.uptimeMillis() - start);
         TestWindows.retry(() -> onView(withId(id)).inRoot(TestWindows.focusedDialog())
                 .check((view, error) -> {
                     traceFocus(phase, hasFocus()).check(view, error);
-                    assertSame("first focus after Tab", view, focus[0]);
+                    assertTrue(phase, observed);
+                    assertSame(phase, view, first[0]);
                     lastTabStop = view;
                 }));
     }

@@ -9,8 +9,8 @@ import android.content.res.Configuration;
 import android.content.SharedPreferences;
 import android.graphics.Rect;
 import android.net.Uri;
-import android.view.View;
 import android.os.Bundle;
+import android.view.View;
 import android.os.SystemClock;
 import android.preference.PreferenceManager;
 import android.provider.Settings;
@@ -46,6 +46,7 @@ import static androidx.test.espresso.assertion.ViewAssertions.matches;
 import static androidx.test.espresso.matcher.RootMatchers.isDialog;
 import static androidx.test.espresso.matcher.ViewMatchers.isCompletelyDisplayed;
 import static androidx.test.espresso.matcher.ViewMatchers.isDisplayed;
+import static androidx.test.espresso.matcher.ViewMatchers.isEnabled;
 import static androidx.test.espresso.matcher.ViewMatchers.withId;
 import static androidx.test.espresso.matcher.ViewMatchers.withText;
 import static org.hamcrest.Matchers.allOf;
@@ -126,37 +127,43 @@ public class ConnectionTestTest {
         }
     }
 
-    /** Tap "Test" in the message on the board. The message slides in, and a tap
-     *  is refused until its button is in view, so wait for that first. */
-    private void tapTest() throws Exception {
-        int button = com.google.android.material.R.id.snackbar_action;
-        await("message on the board in place", 20, () -> {
-            try {
-                onView(allOf(withId(button), withText(R.string.conn_test_short)))
-                        .check(matches(isCompletelyDisplayed()));
-                return true;
-            } catch (RuntimeException | AssertionError e) {
-                return false;
-            }
-        });
-        recordActionBounds(activity, "tap");
-        onView(allOf(withId(button), withText(R.string.conn_test_short))).perform(click());
-    }
-
-    /** Wait until a view shows the text, in the activity in front or a dialog. */
-    private static void awaitText(int text, int seconds) throws Exception {
+    // Retry observations only. Keep the last Espresso failure, including
+    // the view hierarchy, when the expected state never appears.
+    private static void awaitView(int seconds, Runnable check) {
         long deadline = SystemClock.uptimeMillis() + seconds * 1000;
         while (true) {
             try {
-                onView(withText(text)).perform(scrollToIfNeeded()).check(matches(isDisplayed()));
+                check.run();
                 return;
             } catch (RuntimeException | AssertionError e) {
-                if (SystemClock.uptimeMillis() >= deadline)
-                    throw new AssertionError("Not shown: " + InstrumentationRegistry.getInstrumentation()
-                            .getTargetContext().getString(text), e);
+                if (SystemClock.uptimeMillis() >= deadline) throw e;
                 SystemClock.sleep(100);
             }
         }
+    }
+
+    /** The message can be readable while its Test action is still sliding in. */
+    private void tapTest() {
+        int button = com.google.android.material.R.id.snackbar_action;
+        androidx.test.espresso.ViewInteraction action =
+                onView(allOf(withId(button), withText(R.string.conn_test_short)));
+        awaitView(20, () -> action.check((view, error) -> {
+            if (error != null) throw error;
+            Rect visible = new Rect();
+            view.getGlobalVisibleRect(visible);
+            Bundle evidence = new Bundle();
+            evidence.putString("retryAction", SystemClock.uptimeMillis()
+                    + " visible=" + visible.toShortString() + " enabled=" + view.isEnabled());
+            instrumentation.sendStatus(2, evidence);
+            matches(allOf(isEnabled(), isCompletelyDisplayed())).check(view, null);
+        }));
+        action.perform(click());
+    }
+
+    /** Wait until a view shows the text, in the activity in front or a dialog. */
+    private static void awaitText(int text, int seconds) {
+        awaitView(seconds, () -> onView(withText(text)).perform(scrollToIfNeeded())
+                .check(matches(isDisplayed())));
     }
 
     private static androidx.test.espresso.ViewAction scrollToIfNeeded() {
@@ -835,23 +842,9 @@ public class ConnectionTestTest {
         assertEquals(1, commands("go ").size());
         assertEquals(Arrays.asList(TextIO.startPosFEN, "g1f3"), app.ctrl.getExplorerLine());
 
-        // The text can be readable while the action is still sliding into view.
-        recordActionBounds(app, "advice");
         tapTest();
         awaitText(R.string.conn_failed, 40);
         awaitText(R.string.conn_login_failed, 5);
-    }
-
-    private void recordActionBounds(Activity app, String phase) {
-        instrumentation.runOnMainSync(() -> {
-            View button = app.findViewById(com.google.android.material.R.id.snackbar_action);
-            Rect visible = new Rect();
-            if (button != null) button.getGlobalVisibleRect(visible);
-            Bundle evidence = new Bundle();
-            evidence.putString("retryAction", SystemClock.uptimeMillis() + " " + phase
-                    + " visible=" + visible.toShortString());
-            instrumentation.sendStatus(2, evidence);
-        });
     }
 
     @Test public void changingModeCancelsThePendingRetry() throws Exception {
