@@ -47,29 +47,56 @@ public class GameTreeTest extends TestCase {
         return gt.addMove(moveStr, "", 0, "", "");
     }
 
-    public void testGameTextBoundaries() throws IOException {
-        int chunk = 65535 / 3;
-        char[] chars = new char[chunk * 2 + 1];
+    private static final int CHUNK = 65535 / 3;
+
+    private static String longText(int size) {
+        char[] chars = new char[size];
         Arrays.fill(chars, '棋');
-        String text = new String(chars);
-        for (String value : new String[] { "", text.substring(0, chunk - 1), text.substring(0, chunk),
-                text.substring(0, chunk + 1), text.substring(0, chunk * 2), text,
-                text.substring(0, chunk - 1) + "😀" + (char)0 }) {
-            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-            DataOutputStream out = new DataOutputStream(bytes);
-            GameTree.writeText(out, value);
-            GameTree.writeText(out, "next");
-            DataInputStream in = new DataInputStream(new ByteArrayInputStream(bytes.toByteArray()));
-            assertEquals(value, GameTree.readText(in, Game.STATE_VERSION));
-            assertEquals("next", GameTree.readText(in, Game.STATE_VERSION));
-            assertEquals(0, in.available());
-        }
+        return new String(chars);
+    }
+
+    private static void checkText(String value) throws IOException {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        DataOutputStream out = new DataOutputStream(bytes);
+        GameTree.writeText(out, value);
+        GameTree.writeText(out, "next");
+        DataInputStream in = new DataInputStream(new ByteArrayInputStream(bytes.toByteArray()));
+        assertEquals(value, GameTree.readText(in, Game.STATE_VERSION));
+        assertEquals("next", GameTree.readText(in, Game.STATE_VERSION));
+        assertEquals(0, in.available());
+    }
+
+    public void testGameTextBoundaries() throws IOException {
+        // Holding all the large substrings in one array can crash Android 5
+        // even when the test only copies strings. Exercise each length in turn.
+        for (int length : new int[] {0, CHUNK - 1, CHUNK, CHUNK + 1, 2 * CHUNK, 2 * CHUNK + 1})
+            checkText(longText(length));
+        checkText(longText(CHUNK - 1) + "😀" + (char)0);
+    }
+
+    public void testLongHeadersAndCommentsSurviveTogether() throws IOException, ChessParseError {
+        GameTree original = new GameTree(null);
+        original.white = longText(CHUNK);
+        original.black = "Black";
+        String comment = longText(2 * CHUNK + 1);
+        original.goForward(original.addMove("e4", "", 5, "before", comment));
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        original.writeToStream(new DataOutputStream(bytes));
+
+        DataInputStream in = new DataInputStream(new ByteArrayInputStream(bytes.toByteArray()));
+        GameTree restored = new GameTree(null);
+        restored.readFromStream(in, Game.STATE_VERSION);
+        assertEquals(0, in.available());
+        assertEquals(original.white, restored.white);
+        assertEquals("Black", restored.black);
+        assertEquals(original.currentPos, restored.currentPos);
+        assertEquals("before", restored.currentNode.preComment);
+        assertEquals(comment, restored.currentNode.postComment);
+        assertEquals(5, restored.currentNode.nag);
     }
 
     public void testOldFullLengthTextAndMissingContinuation() throws IOException {
-        char[] chars = new char[65535 / 3];
-        Arrays.fill(chars, '棋');
-        String old = new String(chars);
+        String old = longText(CHUNK);
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         new DataOutputStream(bytes).writeUTF(old);
         byte[] data = bytes.toByteArray();
