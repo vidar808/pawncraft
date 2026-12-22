@@ -177,8 +177,8 @@ public class DroidFish extends AppCompatActivity
     private boolean discardVariations;
 
     private TextView status;
+    private GameStatus boardStatus;
     private MoveListView moveList;
-    private View thinkingScroll;
     private TextView thinking;
     private EvalBar evalBar;
     private TextView modeButton;
@@ -205,6 +205,12 @@ public class DroidFish extends AppCompatActivity
     private SharedPreferences settings;
     private ObjectCache cache;
     private GameStateStore gameState;
+    GameHistory history;
+    GameLibrary library;
+    private GameSaveQueue saves;
+    private boolean restoredBackup;
+    private Snackbar saveWarning;
+    private final GameSaveQueue.Listener saveListener = this::showSaveStatus;
     private PgnDocuments documents;
 
     boolean dragMoveEnabled;
@@ -564,7 +570,8 @@ public class DroidFish extends AppCompatActivity
         PreferenceManager.setDefaultValues(this, R.xml.preferences, false);
         settings = PreferenceManager.getDefaultSharedPreferences(this);
         cache = new ObjectCache();
-        gameState = new GameStateStore(settings, cache);
+        gameState = new GameStateStore(settings, cache,
+                new File(getNoBackupFilesDir(), "game-recovery.bin"));
         documents = new PgnDocuments(this, savedInstanceState, () -> ctrl.getPGN(),
                 () -> reShowDialog(SELECT_PGN_FILE_DIALOG));
 
@@ -603,8 +610,13 @@ public class DroidFish extends AppCompatActivity
         setAutoMode(AutoMode.OFF);
         // Do not charge the human player for rebuilding a hidden Activity.
         ctrl.setGuiPaused(true);
-        gameState.restore(savedInstanceState, ctrl);
+        restoredBackup = gameState.restore(savedInstanceState, ctrl);
+        // The temporary game and task restore above are part of startup.
+        saves = gameViewModel.saves;
+        if (!gameState.restoredTask()) saves.gameReplaced();
         ctrl.startGame();
+        library = new GameLibrary(this, savedInstanceState);
+        history = new GameHistory(this, new File(getNoBackupFilesDir(), "game-history"));
         if (isChessUciImport) {
             handleChessUciImport(getIntent().getData());
         } else if (intentPgnOrFen != null) {
@@ -815,6 +827,10 @@ public class DroidFish extends AppCompatActivity
      *  Reads JSON, validates format, creates NETE config files for each engine.
      */
     private void handleChessUciImport(Uri data) {
+        OnlineAccess.SERVERS.request(this, () -> importServer(data));
+    }
+
+    private void importServer(Uri data) {
         if (data == null) {
             DroidFishApp.toast(R.string.import_failed, Toast.LENGTH_SHORT);
             return;
@@ -849,7 +865,6 @@ public class DroidFish extends AppCompatActivity
         ChessBoardPlay oldCB = cb;
         ChessBoardPlay.Focus focus = oldCB.saveFocus();
         MoveListView.Focus historyFocus = moveList.saveFocus();
-        String statusStr = status.getText().toString();
         initUI();
         readPrefs(true);
         cb.setPosition(oldCB.pos);
@@ -859,15 +874,19 @@ public class DroidFish extends AppCompatActivity
         cb.toggleSelection = oldCB.toggleSelection;
         cb.highlightLastMove = oldCB.highlightLastMove;
         cb.setBlindMode(oldCB.blindMode);
-        setSelection(oldCB.selectedSquare);
+        // The selected piece is independent of the last-move highlight preference.
+        cb.setSelection(oldCB.selectedSquare);
         cb.userSelectedSquare = oldCB.userSelectedSquare;
+        setEgtbHints(cb.getSelectedSquare());
         cb.restoreFocus(focus);
-        setStatusString(statusStr);
+        if (boardStatus != null)
+            setStatus(boardStatus);
         moveListUpdated();
         moveList.restoreFocus(historyFocus);
         updateThinkingInfo();
         ctrl.updateRemainingTime();
         ctrl.updateMaterialDiffList();
+        if (saveWarning != null) saves.resume(saveListener, false);
     }
 
     /** Return true if the current orientation is landscape. */
@@ -913,9 +932,22 @@ public class DroidFish extends AppCompatActivity
         summaryTitleText = findViewById(R.id.title_text_summary);
 
         status = findViewById(R.id.status);
+        TextView test = findViewById(R.id.testEngineConnection);
+        // Keep the action on one line at large text sizes. Retain its full spoken name.
+        int labelWidth = test.getMaxWidth() - test.getCompoundPaddingLeft() - test.getCompoundPaddingRight();
+        if (test.getPaint().measureText(test.getText().toString()) > labelWidth) {
+            test.setContentDescription(test.getText());
+            test.setText(R.string.conn_test_short);
+        }
+        test.setOnClickListener(v -> testConnection(ctrl.getEngine(), false));
         moveList = findViewById(R.id.moveList);
-        thinkingScroll = findViewById(R.id.scrollViewBot);
+        // History shares the space below the turn with Retry in both orientations.
+        // INVISIBLE skips clipped focus targets but keeps measuring for recovery.
+        findViewById(R.id.play_history).addOnLayoutChangeListener((v, l, t, r, b, oldL, oldT, oldR, oldB) ->
+                v.setVisibility(b - t < moveList.getLineHeight() ? View.INVISIBLE : View.VISIBLE));
         thinking = findViewById(R.id.thinking);
+        findViewById(R.id.scrollViewBot).addOnLayoutChangeListener((v, l, t, r, b, oldL, oldT, oldR, oldB) ->
+                v.setVisibility(b - t < thinking.getLineHeight() ? View.INVISIBLE : View.VISIBLE));
         evalBar = findViewById(R.id.evalBar);
         defaultThinkingListTypeFace = thinking.getTypeface();
         status.setFocusable(false);
@@ -943,6 +975,14 @@ public class DroidFish extends AppCompatActivity
         secondTitleLine.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
 
         cb = findViewById(R.id.chessboard);
+        if (getResources().getConfiguration().orientation == Configuration.ORIENTATION_PORTRAIT) {
+            // The board is measured before its siblings. Its own specs can stay
+            // unchanged when a wrapped warning needs more room, or disappears.
+            ChessBoardPlay board = cb;
+            findViewById(R.id.save_panel).addOnLayoutChangeListener((v, l, t, r, b, oldL, oldT, oldR, oldB) -> {
+                if (b - t != oldB - oldT) board.post(board::requestLayout);
+            });
+        }
         cb.setFocusable(true);
         cb.requestFocus();
         cb.setClickable(true);
@@ -1006,6 +1046,7 @@ public class DroidFish extends AppCompatActivity
     protected void onSaveInstanceState(Bundle outState) {
         super.onSaveInstanceState(outState);
         documents.saveState(outState);
+        if (library != null) library.saveState(outState);
         if (ctrl != null) {
             byte[] data = ctrl.toByteArray();
             if (data != null) {
@@ -1035,14 +1076,62 @@ public class DroidFish extends AppCompatActivity
             }
         }
         super.onResume();
+        saves.resume(saveListener, restoredBackup);
+        restoredBackup = false;
+    }
+
+    @Override
+    public void gameReplaced() {
+        if (saves == null) return; // Initial construction and task restore.
+        restoredBackup = false;
+        gameState.gameReplaced();
+        saves.gameReplaced();
+    }
+
+    private void dismissSaveWarning() {
+        if (saveWarning != null) {
+            saveWarning.dismiss();
+            saveWarning = null;
+        }
+    }
+
+    private void showSaveStatus(GameStateStore.Result result) {
+        dismissSaveWarning();
+        if (result == GameStateStore.Result.SAVED) return;
+        int message = result == GameStateStore.Result.BACKUP
+                ? R.string.game_recovery_copy : R.string.game_recovery_failed;
+        View panel = findViewById(R.id.save_panel);
+        Snackbar warning = Snackbar.make(panel, message, Snackbar.LENGTH_INDEFINITE);
+        saveWarning = warning;
+        TextView text = warning.getView().findViewById(com.google.android.material.R.id.snackbar_text);
+        text.setMaxLines(Integer.MAX_VALUE);
+        // Both hosts end above the navigation bar. Keep Retry until the save resolves.
+        warning.setGestureInsetBottomIgnored(true);
+        warning.setBehavior(new Snackbar.Behavior() {
+            @Override public boolean canSwipeDismissView(View view) { return false; }
+        });
+        warning.setAction(R.string.retry_game_save, v -> {
+            // A click can arrive after a replacement or a layout rebuild.
+            // Include any edits made since the failure in this same game.
+            if (saveWarning == warning) saves.save(gameState, ctrl.toByteArray());
+        }).show();
+    }
+
+    @Override
+    protected void onStop() {
+        saves.stopping();
+        super.onStop();
     }
 
     @Override
     protected void onPause() {
+        saves.pause(saveListener);
+        dismissSaveWarning();
+        cancelPendingFocus();
         if (ctrl != null) {
             setAutoMode(AutoMode.OFF);
             ctrl.setGuiPaused(true);
-            gameState.persist(ctrl.toByteArray());
+            saves.save(gameState, ctrl.toByteArray());
         }
         cpuUsageWarning.onHidden();
         super.onPause();
@@ -1096,7 +1185,7 @@ public class DroidFish extends AppCompatActivity
         mGambitArrows = settings.getBoolean("gambitArrows", true);
         mEcoHints = getIntSetting("ecoHints", ECO_HINTS_AUTO);
 
-        String engine = settings.getString("engine", "stockfish");
+        String engine = selectedEngine();
         setEngine(engine);
 
         mPonderMode = settings.getBoolean("ponderMode", false);
@@ -1160,7 +1249,8 @@ public class DroidFish extends AppCompatActivity
         bookOptions.userBookOnly = settings.getBoolean("bookUserOnly", false);
         bookOptions.gambitStyle = getIntSetting("bookGambitStyle", 0);
         bookOptions.lichessApiToken = settings.getString("lichessApiToken", "");
-        bookOptions.lichessExplorerEnabled = settings.getBoolean("lichessExplorer", false)
+        bookOptions.lichessExplorerEnabled = OnlineAccess.OPENINGS.allowed()
+                                             && settings.getBoolean("lichessExplorer", false)
                                              && !bookOptions.lichessApiToken.isEmpty();
         bookOptions.lichessExplorerDb = settings.getString("lichessExplorerDb", "masters");
         bookOptions.lichessPlayerName = settings.getString("lichessPlayerName", "");
@@ -1277,6 +1367,13 @@ public class DroidFish extends AppCompatActivity
                "patricia".equals(engine);
     }
 
+    /** A restored profile is not permission to start a connection. Keep the saved choice. */
+    private String selectedEngine() {
+        String engine = settings.getString("engine", "stockfish");
+        return !OnlineAccess.SERVERS.allowed() && EngineUtil.isNetEngine(engine)
+                ? "stockfish" : engine;
+    }
+
     private void setEngine(String engine) {
         if (!storageAvailable() && !isBuiltinEngine(engine) && !isPrivateNetworkEngine(engine))
             engine = "stockfish";
@@ -1338,7 +1435,7 @@ public class DroidFish extends AppCompatActivity
 
     @Override
     public void updateEngineTitle(int elo) {
-        String engine = settings.getString("engine", "stockfish");
+        String engine = selectedEngine();
         setEngineTitle(engine, elo);
     }
 
@@ -1384,7 +1481,7 @@ public class DroidFish extends AppCompatActivity
     private void computeNetEngineID() {
         String id = "";
         try {
-            String engine = settings.getString("engine", "stockfish");
+            String engine = selectedEngine();
             if (EngineUtil.isNetEngine(engine)) {
                 // Any change of the connection settings restarts the engine
                 String[] lines = FileUtil.readFile(engine);
@@ -1432,6 +1529,8 @@ public class DroidFish extends AppCompatActivity
 
     private enum DrawerItemId {
         NEW_GAME,
+        LIBRARY,
+        HISTORY,
         SET_STRENGTH,
         EDIT_BOARD,
         EDIT_GAME,
@@ -1453,7 +1552,10 @@ public class DroidFish extends AppCompatActivity
         drawerLayout = findViewById(R.id.drawer_layout);
         closeDrawerOnBack.setEnabled(false);
         drawerLayout.addDrawerListener(new DrawerLayout.SimpleDrawerListener() {
-            @Override public void onDrawerOpened(View drawerView) { closeDrawerOnBack.setEnabled(true); }
+            @Override public void onDrawerOpened(View drawerView) {
+                cancelPendingFocus();
+                closeDrawerOnBack.setEnabled(true);
+            }
             @Override public void onDrawerClosed(View drawerView) {
                 closeDrawerOnBack.setEnabled(drawerLayout.isDrawerOpen(Gravity.LEFT) ||
                                              drawerLayout.isDrawerOpen(Gravity.RIGHT));
@@ -1468,6 +1570,8 @@ public class DroidFish extends AppCompatActivity
             new DrawerItem(DrawerItemId.EDIT_BOARD, R.string.option_edit_board),
             new DrawerItem(DrawerItemId.EDIT_GAME, R.string.edit_game),
             new DrawerItem(DrawerItemId.FILE_MENU, R.string.option_file),
+            new DrawerItem(DrawerItemId.LIBRARY, R.string.game_library),
+            new DrawerItem(DrawerItemId.HISTORY, R.string.game_history),
             new DrawerItem(DrawerItemId.SELECT_BOOK, R.string.option_select_book),
             new DrawerItem(DrawerItemId.OPENING_EXPLORER, R.string.option_opening_explorer),
             new DrawerItem(DrawerItemId.REPERTOIRE_TRAINING, R.string.repertoire_training),
@@ -1502,13 +1606,21 @@ public class DroidFish extends AppCompatActivity
     @Override
     public void onUserInteraction() {
         super.onUserInteraction();
-        // New input takes priority over the pending TalkBack rotation handoff.
+        cancelPendingFocus();
+    }
+
+    private void cancelPendingFocus() {
+        if (cb != null)
+            cb.cancelPendingFocus();
         if (moveList != null)
             moveList.cancelPendingFocus();
     }
 
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
+        // Menu and Ctrl+E can bypass Activity.onUserInteraction().
+        if (event.getAction() == KeyEvent.ACTION_DOWN)
+            cancelPendingFocus();
         if (event.getKeyCode() == KeyEvent.KEYCODE_E && event.hasModifiers(KeyEvent.META_CTRL_ON) &&
                 drawerLayout != null && !drawerLayout.isDrawerVisible(Gravity.LEFT) &&
                 !drawerLayout.isDrawerVisible(Gravity.RIGHT)) {
@@ -1545,6 +1657,12 @@ public class DroidFish extends AppCompatActivity
         switch (id) {
         case NEW_GAME:
             reShowDialog(NEW_GAME_DIALOG);
+            break;
+        case LIBRARY:
+            library.show();
+            break;
+        case HISTORY:
+            history.show();
             break;
         case SET_STRENGTH:
             reShowDialog(SET_STRENGTH_DIALOG);
@@ -1737,6 +1855,12 @@ public class DroidFish extends AppCompatActivity
         case RESULT_SCAN_QR:
             // QR scanning is now handled inside NetworkEngineConfig Activity
             break;
+        case GameLibrary.IMPORT:
+        case GameLibrary.BACKUP:
+        case GameLibrary.RESTORE:
+        case GameLibrary.EXPORT:
+            library.result(requestCode, resultCode, data);
+            break;
         case PgnDocuments.IMPORT:
         case PgnDocuments.EXPORT_GAME:
         case PgnDocuments.EXPORT_FILE:
@@ -1794,9 +1918,15 @@ public class DroidFish extends AppCompatActivity
     /** Test all routes to the server of a network engine. If it was just paired and
      *  works, the user can choose to play with it. */
     private void testConnection(String engine, boolean paired) {
+        if (!OnlineAccess.SERVERS.allowed()) {
+            OnlineAccess.SERVERS.request(this, () -> testConnection(engine, paired));
+            return;
+        }
         startActivityForResult(new Intent(this, ConnectionTest.class)
                 .putExtra(ConnectionTest.EXTRA_ENGINE, engine)
-                .putExtra(ConnectionTest.EXTRA_PAIRED, paired), RESULT_CONNECTION_TEST);
+                .putExtra(ConnectionTest.EXTRA_PAIRED, paired)
+                .putExtra(ConnectionTest.EXTRA_RESUME, !paired && engine.equals(ctrl.getEngine())),
+                RESULT_CONNECTION_TEST);
     }
 
     /** Set new game mode. */
@@ -1894,6 +2024,12 @@ public class DroidFish extends AppCompatActivity
 
     @Override
     public void setStatus(GameStatus s) {
+        boolean announce = s.hasEngineNotice() ||
+                (boardStatus != null && boardStatus.hasEngineNotice());
+        boardStatus = s;
+        status.setAccessibilityLiveRegion(announce
+                ? View.ACCESSIBILITY_LIVE_REGION_POLITE : View.ACCESSIBILITY_LIVE_REGION_NONE);
+        findViewById(R.id.testEngineConnection).setVisibility(s.reconnectStopped ? View.VISIBLE : View.GONE);
         String str;
         switch (s.state) {
         case ALIVE:
@@ -1902,6 +2038,14 @@ public class DroidFish extends AppCompatActivity
                 str += ". " + getString(R.string.whites_move);
             else
                 str += "... " + getString(R.string.blacks_move);
+            if (s.moveRequested)
+                str += " · " + getString(R.string.move_requested);
+            if (s.checkingConnection)
+                str += " · " + getString(R.string.conn_checking);
+            if (s.reconnectAttempt > 0)
+                str += " · " + getString(R.string.conn_reconnecting, s.reconnectAttempt, s.reconnectLimit);
+            if (s.reconnectStopped)
+                str += " · " + getString(R.string.conn_stopped);
             if (s.ponder) str += " (" + getString(R.string.ponder) + ")";
             if (s.thinking) str += " (" + getString(R.string.thinking) + ")";
             if (s.analyzing) str += " (" + getString(R.string.analyzing) + ")";
@@ -1943,11 +2087,8 @@ public class DroidFish extends AppCompatActivity
         default:
             throw new RuntimeException();
         }
-        setStatusString(str);
-    }
-
-    private void setStatusString(String str) {
-        status.setText(str);
+        if (!str.contentEquals(status.getText()))
+            status.setText(str);
     }
 
     @Override
@@ -2346,6 +2487,12 @@ public class DroidFish extends AppCompatActivity
     void reShowDialog(int id) {
         removeDialog(id);
         showDialog(id);
+    }
+
+    @Override
+    protected void onPrepareDialog(int id, Dialog dialog, Bundle args) {
+        cancelPendingFocus();
+        super.onPrepareDialog(id, dialog, args);
     }
 
     @Override
@@ -2903,13 +3050,17 @@ public class DroidFish extends AppCompatActivity
                 (dialog, item) -> {
                     if ((item < 0) || (item >= nEngines))
                         return;
-                    Editor editor = settings.edit();
                     String engine = ids.get(item);
-                    editor.putString("engine", engine);
-                    editor.apply();
                     dialog.dismiss();
-                    setEngineOptions(false);
-                    setEngine(engine);
+                    Runnable select = () -> {
+                        settings.edit().putString("engine", engine).apply();
+                        setEngineOptions(false);
+                        setEngine(engine);
+                    };
+                    if (EngineUtil.isNetEngine(engine))
+                        OnlineAccess.SERVERS.request(this, select);
+                    else
+                        select.run();
                 });
         builder.setOnCancelListener(dialog -> {
             if (!abortOnCancel)
@@ -3116,7 +3267,7 @@ public class DroidFish extends AppCompatActivity
             return QuickPlayDialog.EloRange.unsupported();
         // Engine not started yet (e.g. two-player mode). The request is clamped
         // to the real range, or ignored, once the engine reports its options.
-        String engine = settings.getString("engine", "stockfish");
+        String engine = selectedEngine();
         switch (engine) {
         case "stockfish": return QuickPlayDialog.EloRange.of(1320, 3190);
         case "rodent4":   return QuickPlayDialog.EloRange.of(800, 2800);
@@ -3487,10 +3638,10 @@ public class DroidFish extends AppCompatActivity
                 setEngineOptions();
                 break;
             case CONFIG_NET_ENGINE_UCI:
-                reShowDialog(NETWORK_ENGINE_UCI_DIALOG);
+                OnlineAccess.SERVERS.request(this, () -> reShowDialog(NETWORK_ENGINE_UCI_DIALOG));
                 break;
             case CONFIG_NET_ENGINE:
-                reShowDialog(NETWORK_ENGINE_DIALOG);
+                OnlineAccess.SERVERS.request(this, () -> reShowDialog(NETWORK_ENGINE_DIALOG));
                 break;
             }
         });
@@ -3499,7 +3650,7 @@ public class DroidFish extends AppCompatActivity
 
     /** Return true if engine UCI options can be set now. */
     private boolean canSetEngineOptions() {
-        String engine = settings.getString("engine", "stockfish");
+        String engine = selectedEngine();
         if (!storageAvailable() && !isBuiltinEngine(engine) && !isPrivateNetworkEngine(engine))
             return false;
         UCIOptions uciOpts = ctrl.getUCIOptions();
@@ -3768,7 +3919,7 @@ public class DroidFish extends AppCompatActivity
             new File(networkEngineToConfig).delete();
 
             // If the active engine was deleted (or one of the associated files), reset
-            String engine = settings.getString("engine", "stockfish");
+            String engine = selectedEngine();
             boolean needReset = engine.equals(networkEngineToConfig);
             if (!needReset) {
                 for (File f : associated) {
@@ -3928,6 +4079,22 @@ public class DroidFish extends AppCompatActivity
     }
 
     @Override
+    public void checkpoint(Game.Change reason, String title, byte[] data) {
+        // Startup initializes a temporary game before restoring the task.
+        if (history != null) history.save(reason, title, data);
+    }
+
+    void checkpointRestored() {
+        setAutoMode(AutoMode.OFF);
+        speech.flushQueue();
+        newGameMode(GameMode.EDIT_GAME);
+        settings.edit().putInt("currFT", FT_NONE).apply();
+        setBoardFlip(true);
+        updateEngineTitle(ctrl.eloData().getEloToUse());
+        saves.save(gameState, ctrl.toByteArray());
+    }
+
+    @Override
     public void autoSaveGameIfAllowed(String pgn) {
         if (storageAvailable() && !autoSaveGame(pgn))
             DroidFishApp.toast(R.string.pgn_backup_failed, Toast.LENGTH_LONG);
@@ -3999,6 +4166,8 @@ public class DroidFish extends AppCompatActivity
 
     @Override
     public void reportEngineName(String engine) {
+        if (boardStatus != null && boardStatus.reconnectAttempt > 0)
+            return; // Reopening the same engine does not need another name toast.
         if (gameMode != null && gameMode.playerWhite() && gameMode.playerBlack() && !gameMode.analysisMode())
             return;
         String msg = String.format(Locale.US, "%s: %s",
@@ -4036,6 +4205,15 @@ public class DroidFish extends AppCompatActivity
     }
 
     @Override
+    public void clearEngineError() {
+        if (networkError != null) {
+            networkError.dismiss();
+            networkError = null;
+            networkErrorText = null;
+        }
+    }
+
+    @Override
     public void reportEngineRecoveryFailed() {
         DroidFishApp.toast(R.string.engine_recovery_gave_up, Toast.LENGTH_LONG);
     }
@@ -4051,7 +4229,7 @@ public class DroidFish extends AppCompatActivity
         // The engine can finish while the app is in the background, after
         // Android has already taken its snapshot of the previous turn.
         if (computerMove && ctrl.isGuiPaused() && !isFinishing() && !isDestroyed())
-            gameState.persist(ctrl.toByteArray());
+            saves.save(gameState, ctrl.toByteArray());
         cb.announceMove(pos, move);
         if (moveAnnounceType.startsWith("speech_")) {
             speech.say(pos, move, moveSoundEnabled && computerMove);

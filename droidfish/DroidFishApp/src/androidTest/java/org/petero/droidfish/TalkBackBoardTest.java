@@ -1,6 +1,7 @@
 package org.petero.droidfish;
 
 import android.accessibilityservice.AccessibilityServiceInfo;
+import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
@@ -30,7 +31,9 @@ import org.petero.droidfish.activities.EditBoard;
 import org.petero.droidfish.activities.util.ChessBoardEdit;
 import org.petero.droidfish.gamelogic.Piece;
 import org.petero.droidfish.gamelogic.TextIO;
+import org.petero.droidfish.view.AccessibleChessBoard;
 import org.petero.droidfish.view.ChessBoard;
+import org.petero.droidfish.view.MoveListView;
 
 import static org.junit.Assert.*;
 
@@ -58,6 +61,149 @@ public class TalkBackBoardTest extends BoardTestFixture {
             navigateHistory();
             openSelectedMoveEditor();
             android.util.Log.i("TalkBackBoardTest", "Actual TalkBack exploration/double-tap moves passed in both orientations");
+        });
+    }
+
+    @Test public void talkBackCanReachHomeRankAndRetry() throws Exception {
+        withTalkBack(() -> {
+            if (activity.getResources().getConfiguration().orientation == Configuration.ORIENTATION_PORTRAIT)
+                rotateActivity();
+            exploreAndRetry();
+            rotateActivity();
+            exploreAndRetry();
+        });
+    }
+
+    private void exploreAndRetry() {
+        main(() -> {
+            GameSaveQueue saves = new androidx.lifecycle.ViewModelProvider(activity).get(GameViewModel.class).saves;
+            // A null snapshot fails before either storage location is touched.
+            saves.save(new GameStateStore(preferences, new ObjectCache(activity),
+                    new java.io.File(activity.getCacheDir(), "unused")), null);
+        });
+        awaitRetry(true);
+        // The warning can relayout the board after the window has settled.
+        // Read b1 from the new layout before sending the single exploration.
+        awaitAccessibilityIdle();
+        int window = windowId(board);
+        explore(window, cellBounds(board, sq("b1")), "b1,");
+        Rect bounds = new Rect();
+        String[] label = new String[1];
+        main(() -> {
+            View retry = activity.findViewById(com.google.android.material.R.id.snackbar_action);
+            AccessibilityNodeInfo node = retry.createAccessibilityNodeInfo();
+            node.getBoundsInScreen(bounds);
+            label[0] = node.getText().toString();
+            node.recycle();
+        });
+        explore(window, bounds, label[0]);
+        activate(bounds, label[0]);
+        awaitRetry(false);
+        trace("TalkBack activated Retry in orientation " + activity.getResources().getConfiguration().orientation);
+    }
+
+    private void awaitRetry(boolean visible) {
+        long deadline = SystemClock.uptimeMillis() + 5000;
+        boolean[] ready = new boolean[1];
+        do {
+            main(() -> {
+                View action = activity.findViewById(com.google.android.material.R.id.snackbar_action);
+                ready[0] = visible ? action != null && action.isShown() && action.getHeight() > 0
+                        : action == null;
+            });
+            if (ready[0]) return;
+            SystemClock.sleep(50);
+        } while (SystemClock.uptimeMillis() < deadline);
+        fail("Expected Retry visibility " + visible);
+    }
+
+    @Test public void talkBackKeepsDestinationSeparateFromSelection() throws Exception {
+        withTalkBack(() -> {
+            main(() -> {
+                reset(true);
+                board.highlightLastMove = false;
+            });
+            instrumentation.waitForIdleSync();
+            exploreAndDoubleTap(board, sq("e2"), "e2,");
+            explore(windowId(board), cellBounds(board, sq("e4")), "e4,");
+            main(() -> assertEquals(sq("e2"), board.selectedSquare));
+            rotateActivity();
+            main(() -> {
+                assertTrue(board.flipped);
+                assertFalse(board.highlightLastMove);
+                assertTrue(board.userSelectedSquare);
+                assertEquals(sq("e2"), board.selectedSquare);
+            });
+            int window = windowId(board);
+            Rect bounds = cellBounds(board, sq("e4"));
+            awaitRestoredSquare(window, bounds, "e4,");
+            main(() -> assertEquals(sq("e4"), board.accessibilityFocus()));
+            // Activate the retained destination without exploring it again.
+            doubleTapAndWait(window, bounds, "e4,");
+            main(() -> {
+                assertEquals(Piece.EMPTY, board.pos.getPiece(sq("e2")));
+                assertEquals(Piece.WPAWN, board.pos.getPiece(sq("e4")));
+            });
+            trace("Flipped board kept e2 selected and activated e4 after rotation");
+        });
+    }
+
+    @Test public void talkBackKeepsVariationAfterClockMenuAndRotation() throws Exception {
+        withTalkBack(() -> {
+            main(() -> reset(false));
+            rotateActivity();
+            checkGameActions();
+            navigateHistory();
+        });
+    }
+
+    @Test public void lateWindowTransitionKeepsExploredVariation() throws Exception {
+        withTalkBack(() -> {
+            String label = exploreVariation();
+            main(this::rebuildBoard);
+            instrumentation.waitForIdleSync();
+            Rect bounds = moveBounds(label);
+            awaitExploration(windowId(board), bounds, label);
+            // The old window can still report focus when the new views attach.
+            // Deliver its loss and return only after the first restore, then
+            // simulate TalkBack picking the first cell in the returning window.
+            main(() -> {
+                MoveListView moves = activity.findViewById(R.id.moveList);
+                moves.onWindowFocusChanged(false);
+                moves.onWindowFocusChanged(true);
+                assertTrue(board.getAccessibilityNodeProvider().performAction(sq("a8"),
+                        AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null));
+                assertEquals(sq("a8"), board.accessibilityFocus());
+            });
+            // Let the service consume the injected event before querying its focus.
+            awaitAccessibilityIdle();
+            awaitExploration(windowId(board), bounds, label);
+            main(() -> assertEquals(Piece.BPAWN, board.pos.getPiece(sq("e5"))));
+            doubleTapAndWait(windowId(board), bounds, label);
+            main(() -> assertEquals(Piece.BPAWN, board.pos.getPiece(sq("c6"))));
+        });
+    }
+
+    @Test public void newerSquareWinsDuringConsecutiveRebuilds() throws Exception {
+        withTalkBack(() -> {
+            exploreVariation();
+            // Place two accessibility focus actions inside the same main-thread
+            // turn. This reproduces the race without relying on rotation speed.
+            main(() -> {
+                rebuildBoard();
+                assertTrue(board.getAccessibilityNodeProvider().performAction(sq("a8"),
+                        AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null));
+                rebuildBoard();
+                assertTrue(board.getAccessibilityNodeProvider().performAction(sq("e4"),
+                        AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null));
+                assertEquals(sq("e4"), board.accessibilityFocus());
+            });
+            instrumentation.waitForIdleSync();
+            // Inspect the settled target after the fallback could have fired.
+            SystemClock.sleep(1000);
+            awaitExploration(windowId(board), cellBounds(board, sq("e4")), "e4,");
+            main(() -> assertEquals(Piece.BPAWN, board.pos.getPiece(sq("e5"))));
+            trace("New e4 focus superseded pending c6 across two board rebuilds");
         });
     }
 
@@ -90,40 +236,11 @@ public class TalkBackBoardTest extends BoardTestFixture {
             activateText(R.string.edit_headers, 0);
             String label = activity.getString(R.string.header_black_wins) + ". " +
                     activity.getString(R.string.header_checkmate);
-            exploreHeaderResult(label);
+            exploreRow(label, 0, Row.FIXED_RESULT);
             trace("TalkBack focused the fixed result and checkmate explanation");
             instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
             awaitWindow(board);
         });
-    }
-
-    private void exploreHeaderResult(String label) {
-        int boardWindow = windowId(board);
-        long deadline = SystemClock.uptimeMillis() + 6000;
-        do {
-            AccessibilityNodeInfo root = automation.getRootInActiveWindow();
-            int window = root == null ? -1 : root.getWindowId();
-            Rect bounds = new Rect();
-            if (root != null) {
-                if (window != boardWindow && activity.getPackageName().equals(root.getPackageName())) {
-                    for (AccessibilityNodeInfo node : root.findAccessibilityNodeInfosByText(label)) {
-                        if (node.isVisibleToUser() && label.equals(node.getContentDescription())) {
-                            assertFalse(node.isClickable());
-                            node.getBoundsInScreen(bounds);
-                        }
-                        node.recycle();
-                    }
-                }
-                root.recycle();
-            }
-            if (!bounds.isEmpty()) {
-                awaitInitialFocus(window);
-                explore(window, bounds, label);
-                return;
-            }
-            SystemClock.sleep(50);
-        } while (SystemClock.uptimeMillis() < deadline);
-        fail("The fixed score and reason were missing from Edit Headers");
     }
 
     // Keep the transition evidence in am instrument output even when logcat wraps.
@@ -177,31 +294,53 @@ public class TalkBackBoardTest extends BoardTestFixture {
     }
 
     private void rotateActivity() {
-        ChessBoardPlay old = board;
-        boolean portrait = activity.getResources().getConfiguration().orientation == Configuration.ORIENTATION_PORTRAIT;
-        main(() -> activity.setRequestedOrientation(portrait ? ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+        board = rotate(activity, board);
+    }
+
+    private <T extends AccessibleChessBoard> T rotate(Activity owner, T old) {
+        boolean portrait = owner.getResources().getConfiguration().orientation == Configuration.ORIENTATION_PORTRAIT;
+        traceBoard("Before rotation", old);
+        main(() -> owner.setRequestedOrientation(portrait ? ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
                 : ActivityInfo.SCREEN_ORIENTATION_PORTRAIT));
         long deadline = SystemClock.uptimeMillis() + 10000;
         while (old.isAttachedToWindow() && SystemClock.uptimeMillis() < deadline)
             SystemClock.sleep(50);
         instrumentation.waitForIdleSync();
-        TestWindows.awaitFocus(instrumentation, activity);
-        board = activity.findViewById(R.id.chessboard);
-        assertNotSame(old, board);
-        awaitRotatedWindow(board, portrait);
+        TestWindows.awaitFocus(instrumentation, owner);
+        T replacement = owner.findViewById(old.getId());
+        assertNotSame(old, replacement);
+        traceBoard("Replacement", replacement);
+        awaitRotatedWindow(replacement, portrait);
+        traceBoard("Settled", replacement);
+        return replacement;
+    }
+
+    private void traceBoard(String phase, AccessibleChessBoard target) {
+        main(() -> trace(phase + " " + target.getClass().getSimpleName() + " " +
+                target.getWidth() + "x" + target.getHeight() + " selected=" + target.selectedSquare +
+                " explored=" + target.accessibilityFocus()));
+    }
+
+    // The first square can briefly have focus after the window stops resizing.
+    // Observe the service's handoff without re-exploring or assigning focus.
+    private void awaitRestoredSquare(int window, Rect bounds, String label) {
+        long start = SystemClock.uptimeMillis();
+        awaitExploration(window, bounds, label);
+        trace("Rotated focus on " + label + " in " + window + " after " +
+                (SystemClock.uptimeMillis() - start) + " ms");
     }
 
     private void rotatePlayBoard() {
         rotateActivity();
+        awaitRestoredSquare(windowId(board), cellBounds(board, sq("e2")), "e2,");
         main(() -> {
             assertEquals(sq("e2"), board.accessibilityFocus());
             assertEquals(sq("e2"), board.selectedSquare);
         });
-        awaitExploration(windowId(board), cellBounds(board, sq("e2")), "e2,");
         trace("Rotation kept e2 selection and TalkBack focus");
     }
 
-    private void navigateHistory() {
+    private String exploreVariation() {
         main(() -> {
             try {
                 activity.ctrl.setFENOrPGN("1. e4 e5 (1... c6 {Caro-Kann draft} 2. Nf3) 2. Nf3 *", true);
@@ -213,10 +352,19 @@ public class TalkBackBoardTest extends BoardTestFixture {
         awaitWindow(board);
         String label = "Start of variation, level 1, Move 1, Black, c6, Caro-Kann draft";
         explore(windowId(board), moveBounds(label), label);
+        return label;
+    }
+
+    private void navigateHistory() {
+        String label = exploreVariation();
         main(() -> assertEquals(Piece.BPAWN, board.pos.getPiece(sq("e5"))));
         rotateActivity();
         Rect bounds = moveBounds(label);
         awaitExploration(windowId(board), bounds, label);
+        main(() -> {
+            assertEquals(Piece.BPAWN, board.pos.getPiece(sq("e5")));
+            assertEquals(Piece.EMPTY, board.pos.getPiece(sq("c6")));
+        });
         doubleTapAndWait(windowId(board), bounds, label);
         main(() -> {
             assertEquals(Piece.BPAWN, board.pos.getPiece(sq("c6")));
@@ -226,12 +374,33 @@ public class TalkBackBoardTest extends BoardTestFixture {
     }
 
     private Rect moveBounds(String label) {
-        AccessibilityNodeInfo root = automation.getRootInActiveWindow();
-        assertNotNull(root);
-        Rect bounds = findMove(root, label);
-        root.recycle();
-        assertNotNull("Missing visible move " + label, bounds);
-        return bounds;
+        // Main-thread idle can precede publication of the replacement virtual
+        // moves. Observe availability only. Focus and activation are checked
+        // separately, without sending another gesture.
+        int window = windowId(board);
+        long start = SystemClock.uptimeMillis();
+        int samples = 0;
+        do {
+            ++samples;
+            AccessibilityNodeInfo root = automation.getRootInActiveWindow();
+            if (root != null) {
+                try {
+                    if (root.getWindowId() == window &&
+                            activity.getPackageName().equals(root.getPackageName())) {
+                        Rect bounds = findMove(root, label);
+                        if (bounds != null && !bounds.isEmpty()) {
+                            trace("Visible move " + label + " in " + window + " after " +
+                                    (SystemClock.uptimeMillis() - start) + " ms, samples=" + samples);
+                            return bounds;
+                        }
+                    }
+                } finally {
+                    root.recycle();
+                }
+            }
+            SystemClock.sleep(50);
+        } while (SystemClock.uptimeMillis() - start < 4000);
+        throw new AssertionError("Missing visible move " + label + " in window " + window);
     }
 
     private Rect findMove(AccessibilityNodeInfo node, String label) {
@@ -253,6 +422,8 @@ public class TalkBackBoardTest extends BoardTestFixture {
 
     private void checkGameActions() {
         openGameActions();
+        // An open drawer alone does not establish that TalkBack can enter it.
+        exploreRow(activity.getString(R.string.edit_game), R.id.right_drawer, Row.READ);
         instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
         awaitWindow(board);
         DrawerLayout drawers = activity.findViewById(R.id.drawer_layout);
@@ -301,8 +472,10 @@ public class TalkBackBoardTest extends BoardTestFixture {
         return false;
     }
 
-    private Rect actionBounds(AccessibilityNodeInfo root, AccessibilityNodeInfo drawer,
-                              String label, boolean uncheckedChoice, StringBuilder state) {
+    private enum Row { READ, ACTIVATE, UNCHECKED_BOOK, FIXED_RESULT }
+
+    private Rect rowBounds(AccessibilityNodeInfo root, AccessibilityNodeInfo drawer,
+                           String label, Row kind, StringBuilder state) {
         AccessibilityNodeInfo focus = automation.findFocus(AccessibilityNodeInfo.FOCUS_ACCESSIBILITY);
         try {
             state.append(", focus ").append(focus == null ? "absent" : "in " + focus.getWindowId());
@@ -318,10 +491,15 @@ public class TalkBackBoardTest extends BoardTestFixture {
         Rect bounds = null;
         for (AccessibilityNodeInfo node : root.findAccessibilityNodeInfosByText(label)) {
             try {
-                if (!node.isVisibleToUser() || !node.isEnabled() || !label.contentEquals(node.getText())
-                        || !inDrawer(node, drawer)) continue;
-                assertNull("Ambiguous visible action " + label, bounds);
-                if (uncheckedChoice) {
+                if (!node.refresh() || !node.isVisibleToUser() || !inDrawer(node, drawer)) continue;
+                if (kind == Row.FIXED_RESULT) {
+                    if (!label.equals(node.getContentDescription())) continue;
+                    assertFalse(node.isClickable());
+                } else if (!node.isEnabled() || !label.contentEquals(node.getText())) {
+                    continue;
+                }
+                assertNull("Ambiguous visible row " + label, bounds);
+                if (kind == Row.UNCHECKED_BOOK) {
                     assertTrue(node.isCheckable());
                     assertFalse(node.isChecked());
                 }
@@ -336,13 +514,20 @@ public class TalkBackBoardTest extends BoardTestFixture {
     }
 
     private void activateText(int text, int drawerId) {
-        String label = activity.getString(text);
+        exploreRow(activity.getString(text), drawerId,
+                text == R.string.eco_book ? Row.UNCHECKED_BOOK : Row.ACTIVATE);
+    }
+
+    // Dialog content can move after the node first appears. Measure it
+    // again once TalkBack is inside the window, before sending any touch.
+    private void exploreRow(String label, int drawerId, Row kind) {
         int boardWindow = windowId(board);
         boolean dialog = drawerId == 0;
         AccessibilityNodeInfo[] drawer = new AccessibilityNodeInfo[1];
         if (!dialog)
             main(() -> drawer[0] = activity.findViewById(drawerId).createAccessibilityNodeInfo());
         long start = SystemClock.uptimeMillis();
+        int settledWindow = -1;
         int previousWindow = -1;
         Rect previousBounds = null;
         StringBuilder last = new StringBuilder();
@@ -356,10 +541,17 @@ public class TalkBackBoardTest extends BoardTestFixture {
                 if (root != null) {
                     try {
                         if (dialog == (window != boardWindow) && activity.getPackageName().equals(root.getPackageName()))
-                            bounds = actionBounds(root, drawer[0], label, text == R.string.eco_book, last);
+                            bounds = rowBounds(root, drawer[0], label, kind, last);
                     } finally {
                         root.recycle();
                     }
+                }
+                if (dialog && bounds != null && window != settledWindow) {
+                    // A translated dialog can report the same bounds twice during
+                    // its entrance. Discard that sample and re-read after idle.
+                    awaitAccessibilityIdle();
+                    settledWindow = window;
+                    bounds = null;
                 }
                 // A transient window or a moving row must start a new pair of observations.
                 if (bounds != null && !bounds.isEmpty() && window == previousWindow
@@ -367,14 +559,15 @@ public class TalkBackBoardTest extends BoardTestFixture {
                     trace("Ready " + label + " after " +
                             (SystemClock.uptimeMillis() - start) + " ms, " + last);
                     explore(window, bounds, label);
-                    activate(bounds, label);
+                    if (kind == Row.ACTIVATE || kind == Row.UNCHECKED_BOOK)
+                        activate(bounds, label);
                     return;
                 }
                 previousWindow = window;
                 previousBounds = bounds;
                 SystemClock.sleep(50);
             } while (SystemClock.uptimeMillis() - start < 6000);
-            fail("No stable action " + label + ", " + last);
+            fail("No stable row " + label + ", " + last);
         } finally {
             if (drawer[0] != null) drawer[0].recycle();
         }
@@ -432,22 +625,18 @@ public class TalkBackBoardTest extends BoardTestFixture {
                     editor.getString(R.string.board_knight));
             exploreAndDoubleTap(start, 64 + Piece.WKNIGHT, editor.getString(R.string.editor_palette_piece, knight));
             exploreAndDoubleTap(start, sq("e4"), "e4,");
-            main(() -> assertEquals(Piece.WKNIGHT, start.pos.getPiece(sq("e4"))));
-            boolean portrait = editor.getResources().getConfiguration().orientation == Configuration.ORIENTATION_PORTRAIT;
-            main(() -> editor.setRequestedOrientation(portrait ? ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
-                    : ActivityInfo.SCREEN_ORIENTATION_PORTRAIT));
-            long deadline = SystemClock.uptimeMillis() + 10000;
-            while (start.isAttachedToWindow() && SystemClock.uptimeMillis() < deadline)
-                SystemClock.sleep(100);
-            instrumentation.waitForIdleSync();
-            TestWindows.awaitFocus(instrumentation, editor);
-            ChessBoardEdit view = editor.findViewById(R.id.eb_chessboard);
-            assertNotSame("Expected a rotated editor", start, view);
-            awaitRotatedWindow(view, portrait);
+            // The palette tool stays selected while TalkBack reads the placed piece.
             main(() -> {
-                assertEquals(sq("e4"), view.accessibilityFocus());
+                assertEquals(-2 - Piece.WKNIGHT, start.selectedSquare);
+                assertEquals(Piece.WKNIGHT, start.pos.getPiece(sq("e4")));
+            });
+            ChessBoardEdit view = rotate(editor, start);
+            main(() -> {
+                assertEquals(-2 - Piece.WKNIGHT, view.selectedSquare);
                 assertEquals(Piece.WKNIGHT, view.pos.getPiece(sq("e4")));
             });
+            awaitRestoredSquare(windowId(view), cellBounds(view, sq("e4")), "e4,");
+            main(() -> assertEquals(sq("e4"), view.accessibilityFocus()));
             exploreAndDoubleTap(view, 64, editor.getString(R.string.editor_palette_piece,
                     editor.getString(R.string.editor_remove_piece)));
             exploreAndDoubleTap(view, sq("e4"), "e4,");
@@ -467,6 +656,14 @@ public class TalkBackBoardTest extends BoardTestFixture {
         return id[0];
     }
 
+    private void awaitAccessibilityIdle() {
+        try {
+            automation.waitForIdle(400, 5000);
+        } catch (TimeoutException e) {
+            throw new AssertionError("Accessibility window did not settle", e);
+        }
+    }
+
     // A newly attached activity may have input focus while TalkBack is still
     // processing a window change. Never send the gesture into the old window.
     private void awaitWindow(ChessBoard target) {
@@ -480,11 +677,7 @@ public class TalkBackBoardTest extends BoardTestFixture {
                         && activity.getPackageName().equals(root.getPackageName());
                 root.recycle();
                 if (active) {
-                    try {
-                        automation.waitForIdle(400, 5000);
-                    } catch (TimeoutException e) {
-                        throw new AssertionError("Accessibility window did not settle", e);
-                    }
+                    awaitAccessibilityIdle();
                     return;
                 }
             }
@@ -501,7 +694,7 @@ public class TalkBackBoardTest extends BoardTestFixture {
         int window = windowId(target);
         long start = SystemClock.uptimeMillis();
         AtomicLong changed = new AtomicLong(start);
-        Rect previous = new Rect();
+        Rect previous = new Rect(), previousBoard = new Rect();
         automation.setOnAccessibilityEventListener(event -> {
             int type = event.getEventType();
             if (type == AccessibilityEvent.TYPE_WINDOWS_CHANGED ||
@@ -518,7 +711,14 @@ public class TalkBackBoardTest extends BoardTestFixture {
                     root.recycle();
                 }
                 boolean rotated = wasPortrait ? bounds.width() > bounds.height() : bounds.height() > bounds.width();
-                if (bounds.isEmpty() || !rotated || !bounds.equals(previous)) {
+                Rect boardBounds = new Rect();
+                main(() -> {
+                    if (target.hasWindowFocus() && !target.isLayoutRequested())
+                        target.getGlobalVisibleRect(boardBounds);
+                });
+                if (bounds.isEmpty() || !rotated || !bounds.equals(previous) ||
+                        boardBounds.isEmpty() || !boardBounds.equals(previousBoard)) {
+                    previousBoard.set(boardBounds);
                     previous.set(bounds);
                     changed.set(SystemClock.uptimeMillis());
                 } else if (SystemClock.uptimeMillis() - changed.get() >= 500) {
@@ -595,6 +795,7 @@ public class TalkBackBoardTest extends BoardTestFixture {
         float offset = Math.min(bounds.width(), bounds.height()) / 4f;
         trace("Explore " + label + " in " + window + " " + bounds);
         long down = SystemClock.uptimeMillis();
+        boolean explored = false;
         // Wait for Android to interpret the held finger as exploration before
         // moving it. A slow service must not see the move as a swipe or tap.
         try {
@@ -609,12 +810,30 @@ public class TalkBackBoardTest extends BoardTestFixture {
             SystemClock.sleep(100);
             touch(down, MotionEvent.ACTION_MOVE, x, y);
             awaitExploration(window, bounds, label);
+            explored = true;
         } catch (TimeoutException e) {
             throw new AssertionError("Touch exploration never started for " + label
                     + " at " + bounds + " in window " + window, e);
         } finally {
-            touch(down, MotionEvent.ACTION_UP, x, y);
+            // Always release a held finger, even if focus verification failed.
+            if (!explored) touch(down, MotionEvent.ACTION_UP, x, y);
         }
+        // Focus can be correct while TalkBack is still handling the held finger.
+        // Listen before lifting it so even an immediate end event is observed.
+        long release = SystemClock.uptimeMillis();
+        try {
+            AccessibilityEvent end = automation.executeAndWaitForEvent(
+                    () -> touch(down, MotionEvent.ACTION_UP, x, y),
+                    event -> event.getEventType() == AccessibilityEvent.TYPE_TOUCH_INTERACTION_END
+                            && event.getEventTime() >= release, 4000);
+            end.recycle();
+            trace("Exploration ended for " + label + " after " +
+                    (SystemClock.uptimeMillis() - release) + " ms");
+        } catch (TimeoutException e) {
+            throw new AssertionError("Exploration did not end for " + label + " in window " + window, e);
+        }
+        // Binder and the accessibility service can take most of a tap interval
+        // to report the lift. Start the full quiet period after that report.
         SystemClock.sleep(ViewConfiguration.getDoubleTapTimeout() + 50);
         awaitExploration(window, bounds, label);
         trace("Verified focus on " + label + " in " + window + " after exploration");
@@ -634,7 +853,7 @@ public class TalkBackBoardTest extends BoardTestFixture {
         touch(second, MotionEvent.ACTION_DOWN, x, y);
         sleepUntil(second + 50);
         touch(second, MotionEvent.ACTION_UP, x, y);
-        android.util.Log.i("BoardGesture", "Tap timing in ms " + (up - first) + " / " +
+        trace("Tap timing in ms " + (up - first) + " / " +
                 (second - up) + " / " + (SystemClock.uptimeMillis() - second));
     }
 

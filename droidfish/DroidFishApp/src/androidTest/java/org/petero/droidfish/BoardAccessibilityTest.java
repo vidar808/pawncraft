@@ -5,6 +5,7 @@ import android.app.UiAutomation;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.res.Configuration;
 import android.graphics.Rect;
 import android.os.ParcelFileDescriptor;
 import android.preference.PreferenceManager;
@@ -118,6 +119,31 @@ public class BoardAccessibilityTest extends BoardTestFixture {
                 assertEquals(Piece.WPAWN, board.pos.getPiece(sq("e4")));
             });
         }
+    }
+
+    @Test public void keyboardCursorAndSelectionSurviveBoardRebuild() {
+        instrumentation.setInTouchMode(false);
+        main(() -> {
+            reset(true);
+            board.highlightLastMove = false;
+            assertTrue(board.requestFocus());
+            board.getAccessibilityNodeProvider().performAction(sq("e2"), AccessibilityNodeInfo.ACTION_FOCUS, null);
+        });
+        instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_SPACE);
+        instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_DOWN);
+        main(() -> {
+            assertEquals(sq("e2"), board.selectedSquare);
+            assertEquals(sq("e3"), board.keyboardFocus());
+            rebuildBoard();
+        });
+        instrumentation.waitForIdleSync();
+        main(() -> {
+            assertEquals(sq("e2"), board.selectedSquare);
+            assertEquals(sq("e3"), board.keyboardFocus());
+        });
+        instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_DOWN);
+        instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_ENTER);
+        main(() -> assertEquals(Piece.WPAWN, board.pos.getPiece(sq("e4"))));
     }
 
     @Test public void illegalMoveIsRejectedByController() throws Exception {
@@ -277,6 +303,13 @@ class BoardTestFixture {
         board.setFlipped(flipped);
         board.setSelection(-1);
         board.oneTouchMoves = false;
+    }
+
+    void rebuildBoard() {
+        ChessBoardPlay old = board;
+        activity.onConfigurationChanged(new Configuration(activity.getResources().getConfiguration()));
+        board = activity.findViewById(R.id.chessboard);
+        assertNotSame(old, board);
     }
 
     void main(Runnable action) { instrumentation.runOnMainSync(action); }

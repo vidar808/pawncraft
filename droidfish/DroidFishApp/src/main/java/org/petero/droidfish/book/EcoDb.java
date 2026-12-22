@@ -42,7 +42,7 @@ public class EcoDb {
     private static EcoDb instance;
 
     /** Get singleton instance. */
-    public static EcoDb getInstance() {
+    public static synchronized EcoDb getInstance() {
         if (instance == null) {
             instance = new EcoDb();
         }
@@ -251,15 +251,16 @@ public class EcoDb {
             distToEcoTree = d;
         }
     }
-    private WeakLRUCache<GameTree.Node, CacheEntry> gtNodeToIdx;
+    // Board queries and library statistics use separate trees but share this mutable cache.
+    private final WeakLRUCache<GameTree.Node, CacheEntry> gtNodeToIdx;
 
     /** Return cached Node index corresponding to a GameTree.Node, or -1 if not found. */
-    private CacheEntry findNode(GameTree.Node node) {
+    private synchronized CacheEntry findNode(GameTree.Node node) {
         return gtNodeToIdx.get(node);
     }
 
     /** Store GameTree.Node to Node index in cache. */
-    private void cacheNode(GameTree.Node node, int nodeIdx, int distToEcoTree) {
+    private synchronized void cacheNode(GameTree.Node node, int nodeIdx, int distToEcoTree) {
         gtNodeToIdx.put(node, new CacheEntry(nodeIdx, distToEcoTree));
     }
 

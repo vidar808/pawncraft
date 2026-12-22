@@ -74,6 +74,8 @@ public class NetworkEngine extends UCIEngineBase {
     private static final int REPLY_TIMEOUT_MS = 15000;
     private volatile boolean shutdownRequested;
     private volatile boolean failedForGood;
+    private Runnable connectionStatusChanged;
+    private volatile boolean checking;
 
     public NetworkEngine(String engine, EngineOptions engineOptions, Report report) {
         context = DroidFishApp.getContext();
@@ -91,6 +93,17 @@ public class NetworkEngine extends UCIEngineBase {
         connected = false;
         profile = readProfile();
         link = new ServerLink(profile, new MdnsFinder(context), REPLY_TIMEOUT_MS);
+    }
+
+    /** Set before starting the engine. Only the watchdog thread publishes changes. */
+    void setConnectionStatusListener(Runnable listener) {
+        connectionStatusChanged = listener;
+    }
+
+    boolean checkingConnection() {
+        // The reply may have arrived since the last tick, even if the engine
+        // monitor is still asleep because PONG is private to the network adapter.
+        return checking && watchdog.checkingConnection(monotonicTime());
     }
 
     private NetworkProfile readProfile() {
@@ -151,7 +164,7 @@ public class NetworkEngine extends UCIEngineBase {
         switch (problem) {
         case NOT_CONFIGURED:
         case CERTIFICATE_CHANGED: case CERTIFICATE_UNKNOWN:
-        case ENCRYPTION_FAILED: case ENCRYPTION_NEEDED: case RELAY_NO_ENCRYPTION:
+        case ENCRYPTION_FAILED: case ENCRYPTION_NEEDED: case LOGIN_REQUIRES_TLS: case RELAY_NO_ENCRYPTION:
         case LOGIN_FAILED: case LOGIN_MISSING:
         case NOT_ALLOWED:
         case ENGINE_MISSING:
@@ -202,6 +215,12 @@ public class NetworkEngine extends UCIEngineBase {
                     return;
                 default:
                     break;
+                }
+                boolean pending = watchdog.checkingConnection(now);
+                if (checking != pending) {
+                    checking = pending;
+                    if (connectionStatusChanged != null)
+                        connectionStatusChanged.run();
                 }
             }
         });

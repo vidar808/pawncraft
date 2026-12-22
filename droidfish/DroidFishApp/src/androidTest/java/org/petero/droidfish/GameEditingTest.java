@@ -289,7 +289,13 @@ public class GameEditingTest extends BoardTestFixture {
         boolean held = false;
         for (int attempt = 1; !held; attempt++) {
             AccessibilityNodeInfo other = findMove(automation.getRootInActiveWindow());
-            assertNotNull(other);
+            // The activity can be idle before its virtual children appear in
+            // the service's tree. Use the same bounded lookup as for a redraw.
+            if (other == null && attempt < 5) {
+                SystemClock.sleep(300);
+                continue;
+            }
+            assertNotNull("Missing the annotated c6 move after loading the score", other);
             assertFalse(other.isSelected());
             boolean labeled = false;
             for (AccessibilityNodeInfo.AccessibilityAction action : other.getActionList())

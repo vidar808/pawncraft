@@ -127,11 +127,11 @@ When the TCP connection arrives at Chess-UCI-Server:
 6. Acquire semaphore (max_connections limit)
 7. SessionManager: try to reattach to existing warm session, or spawn new engine:
    engine_process = session_manager.get_or_create(engine_name, engine_path)
-8. Start heartbeat task (sends "isready" to engine)
-9. Process initial UCI handshake:
+8. Process initial UCI handshake:
    ├── Send "uci" command to engine
-   ├── Send custom_variables as setoption commands
-   └── Wait for "uciok" response
+   ├── Wait for "uciok" response
+   └── Send custom_variables as setoption commands
+9. Start heartbeat task if enabled (sends "isready" to the idle engine)
 10. Start bidirectional proxy:
     ├── process_client_commands(): client → engine
     │   (with setoption override logic)
@@ -222,27 +222,56 @@ Example with config:
 - If `session_keepalive_timeout > 0`: engine stays warm for reconnection
 - If keepalive is 0 or expires: engine process is terminated
 
-**Connection retries (DroidFish)**:
-- The initial connection is retried with exponential backoff
-- Up to 5 attempts, delays from 1s to 30s
-- If the engine is lost mid-search (connection drop or engine crash), DroidFish
-  restarts the search automatically (after 1 s, 2 s, 4 s; at most 3 times per
-  2 minutes). The new search reconnects and resends the full move history, the
-  saved engine options and the current clock times
+**Connection retries in DroidFish**
+
+- When opening a route, the network adapter can make up to five attempts for
+  temporary failures. It backs off between attempts. An explicit refusal such
+  as a rejected login needs the player's attention.
+- During engine play or analysis, **Checking connection…** appears beside
+  the turn if a liveness check goes unanswered for two seconds. The turn
+  and connection messages can wrap below the toolbar without moving its buttons.
+  The app normally sends a PING after 15 seconds of silence and allows
+  another 30 seconds for a reply. With older servers it only shows the
+  message for engines that have answered an in-search `isready` probe.
+- **Force Computer Move** shows **Move requested…** while the engine finishes
+  its current search. Repeating the action sends no further stop commands.
+  A connection check takes priority. If contact returns while the same move
+  is pending, the request appears again. The clock keeps running in timed
+  games. A new search starts without the old request.
+- During an interrupted search, the board shows the reconnect attempt beside
+  the turn. The controller waits 1, 2 and 4 seconds, with at most three
+  automatic restarts in two minutes. A canceled retry uses no attempt.
+- The game clock continues during reconnection. The app sends the position
+  and move history, saved engine options and current clock times. A network
+  engine must answer the readiness check before normal status returns.
+- If automatic attempts run out, select **Test connection** beside the turn.
+  The button reads **Test** when the full label would wrap.
+  Once the server answers, choose **Resume game** to restart the search.
+  **Back** returns to the interrupted turn. Changing the game or mode cancels
+  a pending retry.
+- If the engine was idle during the human turn, the game remains on the
+  board. The next move can start a fresh connection.
 
 **SessionManager (server-side)**:
 - Keeps engine subprocess alive after TCP disconnect
 - On reconnect within keepalive window: reattaches to warm engine (preserves hash tables)
 - On keepalive expiry: terminates engine process and cleans up
 
-**Inactivity timeout**:
-- Server monitors last activity time
-- After `inactivity_timeout` seconds (default: 900), server closes connection
+**Inactivity timeout**
+
+- The server measures elapsed time since client input or engine output using a
+  monotonic clock. A running search suspends idle checks and heartbeats.
+- With `0 < heartbeat_time <= inactivity_timeout`, a player can pause between
+  moves while the engine answers `isready`. The server consumes its own
+  `readyok` replies. At expiry it allows one heartbeat interval, capped at one
+  second, for overdue work before closing a still-idle connection.
+- See the [timeout settings](../../chess-uci-server/docs/configuration.md#timeouts)
+  for defaults and how to disable either timer.
 
 **Error conditions**:
 - Engine process crashes → Server logs error, closes client connection
 - Network interruption → Both sides detect broken pipe, clean up
-- DroidFish reports "Engine terminated" to user, attempts reconnection
+- The board shows recovery progress for an interrupted network search.
 
 ---
 
@@ -251,6 +280,8 @@ Example with config:
 Run `deploy\windows\install.bat` or `deploy/linux/install.sh` in `chess-uci-server/`, then scan the QR code in the app under "Manage Chess Engines" → "Configure Network Server" → "New Server" → "Scan QR Code". The [server README](../../chess-uci-server/README.md) describes this, who can connect, and use by scripts and agents. For Docker see the [Linux guide](../../chess-uci-server/deploy/linux/README.md#docker).
 
 Without a camera, choose "Enter Code" and type the 6 digits that the server shows with the QR code (`python3 chess.py pair`, or "Pair by code..." in the server window). The code is not sent over the network; see [Pairing by Code](../../chess-uci-server/docs/protocol.md#pairing-by-code). Or copy `connection.chessuci` to the device and choose "Import Connection File". Servers can also be found with "Discover" or typed in, but the app then has to be given the access token by hand.
+
+Automatic pairing listens for announcements for up to four seconds. After a TCP connection is refused, the app can use a different advertised port on the same computer during that window. On Android 14 and newer the app also listens for a port change under the original service name. A timeout, a lost reply or an actual server response rules out the other engine ports on that computer for this run. A wrong code ends the run. If only an old port is available, choose “Try again” and enter the current address and port. An explicit address skips discovery.
 
 ### Verifying the Connection
 

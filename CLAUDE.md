@@ -1,5 +1,9 @@
 # CLAUDE.md - Chess UCI Integration Project
 
+On Ubuntu-Restored, use the [managed sequential Android checks](qa/README.md#managed-sequential-android-checks) for pairing, library and TalkBack regressions. Before other builds, QA batches or worktrees in the shared CHESS repository, follow the local `pawncraft-storage` skill. Check the budget with `pawncraft-scratch check`, run in managed storage on G, then `pawncraft-scratch finish` even on failure. Report retained paths and sizes.
+
+For Android UI changes, follow the [mobile UI review](qa/mobile-ux.md) before editing and record the result on the issue or PR before integration. See [AGENTS.md](AGENTS.md) for the shared project workflow.
+
 ## Project Overview
 
 This workspace integrates two complementary open-source chess projects to create a unified, enhanced chess engine server and client system:

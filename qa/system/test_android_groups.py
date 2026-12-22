@@ -10,6 +10,7 @@ from qa import run
 from qa.android import capability_support as support
 from qa.android import test_capability_configuration as configuration
 from qa.android import test_capability_connections as connections
+from qa.android import test_capability_reliability as reliability
 from qa.android import test_capability_talkback as talkback
 from qa.android import test_capability_ui as ui
 
@@ -27,6 +28,48 @@ def status(method, code=0):
 
 def result(raw):
     return SimpleNamespace(returncode=0, stdout=raw, stderr="")
+
+
+@pytest.mark.parametrize(("api", "grant", "manage"), [
+    (21, False, False), (26, True, False), (29, True, False), (30, True, True),
+])
+def test_install_uses_supported_storage_permissions(tmp_path, monkeypatch, api, grant, manage):
+    output = tmp_path / "droidfish/DroidFishApp/build/outputs/apk"
+    for name in ("debug/DroidFishApp-debug.apk", "androidTest/debug/DroidFishApp-debug-androidTest.apk"):
+        apk = output / name
+        apk.parent.mkdir(parents=True)
+        apk.touch()
+    calls = []
+
+    def adb(*args, **kwargs):
+        calls.append(args)
+        if args == ("shell", "getprop", "ro.build.version.sdk"):
+            return result(str(api))
+        return result("Success")
+
+    monkeypatch.setattr(support, "ROOT", tmp_path)
+    monkeypatch.setattr(support, "adb", adb)
+    support.install()
+    installs = [args for args in calls if args[0] == "install"]
+    assert len(installs) == 2 and all(("-g" in args) == grant for args in installs)
+    storage = ("shell", "appops", "set", support.PACKAGE, "MANAGE_EXTERNAL_STORAGE", "allow")
+    assert (storage in calls) == manage
+
+
+def test_install_refuses_focused_system_error_before_changing_device(monkeypatch):
+    def adb(*args, **kwargs):
+        assert args == ("shell", "dumpsys", "window")
+        return result("  mCurrentFocus=Window{58ac2a2 u0 Application Not Responding: com.android.systemui}\n")
+
+    monkeypatch.setattr(support, "adb", adb)
+    with pytest.raises(AssertionError, match="not responding"):
+        support.install()
+
+
+def test_library_backup_has_its_own_device_deadline():
+    assert set(ui.GROUPS["library"]) == {"GameLibraryTest"}
+    assert set(ui.GROUPS["backup"]) == {"LibraryBackupTest"}
+    assert ui.GROUP_TIMEOUT == 120
 
 
 @pytest.fixture
@@ -113,10 +156,11 @@ def test_overlapping_groups_rejected_before_install():
 
 
 @pytest.mark.parametrize(("suite", "module", "methods"), [
-    ("android-ui", ui, 38),
-    ("android-connections", connections, 18),
+    ("android-ui", ui, 106),
+    ("android-connections", connections, 40),
     ("android-gameplay-configuration", configuration, 21),
-    ("android-talkback", talkback, 3),
+    ("android-talkback", talkback, 8),
+    ("android-reliability", reliability, 26),
 ])
 def test_android_suite_coverage_and_deadlines(suite, module, methods):
     catalog = json.loads(run.CATALOG.read_text())
@@ -127,7 +171,7 @@ def test_android_suite_coverage_and_deadlines(suite, module, methods):
     # Explicit method filters must include new tests in the selected Java classes.
     source = run.ROOT / "droidfish/DroidFishApp/src/androidTest/java/org/petero/droidfish"
     for cls in {cls for cls, _ in names}:
-        java = (source / f"{cls}.java").read_text()
+        java = source.joinpath(*cls.split(".")).with_suffix(".java").read_text()
         declared = re.findall(r"@Test\s+public\s+void\s+(\w+)\s*\(", java)
         assert sorted(declared) == sorted(method for key, method in names if key == cls)
     test, = [value for key, value in vars(module).items() if key.startswith("test_")]

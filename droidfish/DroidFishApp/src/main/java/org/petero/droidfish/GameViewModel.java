@@ -27,6 +27,9 @@ import org.petero.droidfish.gamelogic.Game;
  *  GameStateStore handles restoration in a new process. */
 public class GameViewModel extends ViewModel {
 
+    // Retain pending writes and warnings through Activity recreation.
+    final GameSaveQueue saves = new GameSaveQueue();
+
     /** The chess controller - persists across config changes. */
     private DroidChessController ctrl;
 

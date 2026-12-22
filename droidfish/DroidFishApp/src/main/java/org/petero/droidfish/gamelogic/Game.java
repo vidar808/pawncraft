@@ -31,7 +31,12 @@ import org.petero.droidfish.Util;
 import org.petero.droidfish.gamelogic.GameTree.Node;
 
 public class Game {
-    public static final int STATE_VERSION = 5;
+    // v6 allows long text in the tree. The clock and position formats are unchanged.
+    public static final int STATE_VERSION = 6;
+
+    public enum Change { NEW_GAME, REPLACE, VARIATION, ANNOTATION, HEADERS, RESTORE }
+    interface BeforeEdit { void capture(Change reason); }
+    BeforeEdit beforeEdit;
 
     boolean pendingDrawOffer;
     public GameTree tree;
@@ -192,7 +197,16 @@ public class Game {
     }
 
     private void addToGameTree(Move m, String playerAction) {
-        if (m.equals(new Move(0, 0, 0))) { // Don't create more than one game-ending move at a node
+        boolean ending = m.equals(new Move(0, 0, 0));
+        if (beforeEdit != null && (ending || addMoveBehavior == AddMoveBehavior.REPLACE)) {
+            for (Move child : tree.variations()) {
+                if (m.equals(child) ? ending : addMoveBehavior == AddMoveBehavior.REPLACE) {
+                    beforeEdit.capture(Change.VARIATION);
+                    break;
+                }
+            }
+        }
+        if (ending) { // Don't create more than one game-ending move at a node
             List<Move> varMoves = tree.variations();
             for (int i = varMoves.size() - 1; i >= 0; i--)
                 if (varMoves.get(i).equals(m))
@@ -630,6 +644,9 @@ public class Game {
         CommentInfo now = draftComments();
         if (now.parent != commInfo.parent || now.child != commInfo.child)
             return false;
+        if (beforeEdit != null && (!now.preComment.equals(commInfo.preComment) ||
+                !now.postComment.equals(commInfo.postComment) || now.nag != commInfo.nag))
+            beforeEdit.capture(Change.ANNOTATION);
         String preComment = commInfo.preComment.replace('}', '\uff5d');
         if (commInfo.parent != null) {
             commInfo.parent.postComment = preComment;

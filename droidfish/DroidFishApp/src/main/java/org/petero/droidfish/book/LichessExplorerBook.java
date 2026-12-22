@@ -18,6 +18,7 @@
 
 package org.petero.droidfish.book;
 
+import org.petero.droidfish.OnlineAccess;
 import android.util.Log;
 
 import org.json.JSONArray;
@@ -42,6 +43,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.Executors;
 
 /** Opening book backed by the Lichess Opening Explorer API. */
@@ -242,10 +244,22 @@ public class LichessExplorerBook implements IOpeningBook, OpeningExplorer {
         }
 
         HttpURLConnection conn = null;
+        java.io.Closeable cancellation = null;
         try {
             String urlStr = buildUrl(fen);
+            if (!OnlineAccess.OPENINGS.allowed())
+                return null;
             URL url = new URL(urlStr);
             conn = (HttpURLConnection) url.openConnection();
+            HttpURLConnection request = conn;
+            // Disconnect can block. Revocation runs on the UI thread.
+            AtomicBoolean cancelled = new AtomicBoolean();
+            cancellation = () -> {
+                cancelled.set(true);
+                new Thread(request::disconnect, "Stop opening lookup").start();
+            };
+            if (!OnlineAccess.OPENINGS.attach(cancellation))
+                return null;
             int left = (int)Math.max(1, remainingMs(deadline));
             conn.setConnectTimeout(Math.min(left, CONNECT_TIMEOUT_MS));
             conn.setReadTimeout(Math.min(left, READ_TIMEOUT_MS));
@@ -257,7 +271,11 @@ public class LichessExplorerBook implements IOpeningBook, OpeningExplorer {
 
             lastRequestTimeMs = System.currentTimeMillis();
 
+            if (cancelled.get())
+                return null;
             int responseCode = conn.getResponseCode();
+            if (cancelled.get())
+                return null;
             if (responseCode == 429) {
                 rateLimitUntilMs = System.currentTimeMillis() + RATE_LIMIT_BACKOFF_MS;
                 Log.w(TAG, "Rate limited, backing off for 60s");
@@ -287,11 +305,13 @@ public class LichessExplorerBook implements IOpeningBook, OpeningExplorer {
                 if (lines.isEmpty())
                     throw e;
             }
-            return parseResponseLines(lines);
+            return cancelled.get() ? null : parseResponseLines(lines);
         } catch (Exception e) {
             Log.w(TAG, "Explorer fetch error: " + e.getMessage());
             return null;
         } finally {
+            if (cancellation != null)
+                OnlineAccess.detach(cancellation);
             if (conn != null)
                 conn.disconnect();
         }

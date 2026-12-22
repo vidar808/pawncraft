@@ -1,5 +1,6 @@
 package org.petero.droidfish.activities;
 
+import org.petero.droidfish.OnlineAccess;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
@@ -33,7 +34,7 @@ public final class BookChooser {
         this.activity = activity;
         prefs = PreferenceManager.getDefaultSharedPreferences(activity);
         selected = UserBookFiles.resolve(prefs.getString("bookFile", BookOptions.DEFAULT_FILENAME));
-        online = prefs.getBoolean("lichessExplorer", false)
+        online = OnlineAccess.OPENINGS.allowed() && prefs.getBoolean("lichessExplorer", false)
                 && !prefs.getString("lichessApiToken", "").isEmpty();
         strict = prefs.getBoolean("bookUserOnly", false);
     }
@@ -118,6 +119,7 @@ public final class BookChooser {
                 android.R.layout.select_dialog_singlechoice, labels) {
             @Override public View getView(int position, View convertView, ViewGroup parent) {
                 TextView row = (TextView) super.getView(position, convertView, parent);
+                row.setBackgroundResource(R.drawable.menu_row_focus);
                 row.setSingleLine(false);
                 row.setEllipsize(null);
                 return row;

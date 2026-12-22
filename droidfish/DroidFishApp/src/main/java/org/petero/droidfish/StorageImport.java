@@ -31,6 +31,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.security.DigestOutputStream;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.List;
@@ -139,14 +140,14 @@ public final class StorageImport {
             if (newPgn && target.exists())
                 throw new IOException("Name already in use");
             try (InputStream in = context.getContentResolver().openInputStream(uri)) {
-                long length = transfer(in, out, null);
+                long length = transfer(in, out, null, Long.MAX_VALUE);
                 if ((newPgn && length == 0) || (expected >= 0 && length != expected))
                     throw new IOException("Incomplete document");
             }
         });
     }
 
-    private static long transfer(InputStream in, OutputStream out, MessageDigest digest)
+    private static long transfer(InputStream in, OutputStream out, MessageDigest digest, long limit)
             throws IOException {
         if (in == null) throw new IOException("Document unavailable");
         byte[] buffer = new byte[65536];
@@ -155,6 +156,7 @@ public final class StorageImport {
         while ((count = in.read(buffer)) != -1) {
             if (count == 0 || Thread.currentThread().isInterrupted())
                 throw new java.io.InterruptedIOException();
+            if (count > limit - length) throw new IOException("Document too long");
             if (out != null) out.write(buffer, 0, count);
             if (digest != null) digest.update(buffer, 0, count);
             length += count;
@@ -179,12 +181,25 @@ public final class StorageImport {
         }
     }
 
+    private static void writeDocument(Context context, Uri uri, InputStream in, long expected)
+            throws IOException {
+        if (expected <= 0) throw new IOException("Invalid export");
+        writeDocument(context, uri, out -> {
+            if (transfer(in, out, null, expected) != expected) throw new IOException("Incomplete source");
+            return expected;
+        });
+    }
+
+    interface DocumentWriter {
+        long write(OutputStream out) throws IOException;
+    }
+
     /** SAF has no general atomic replace. Only write to a verified empty document.
      *  Check the very same non-truncating descriptor used for the write, then
      *  read back after close so an incomplete export never reports success. */
-    private static void writeDocument(Context context, Uri uri, InputStream in, long expected)
+    static void writeDocument(Context context, Uri uri, DocumentWriter writer)
             throws IOException {
-        if (expected <= 0 || !"content".equals(uri.getScheme()))
+        if (uri == null || !"content".equals(uri.getScheme()))
             throw new IOException("Invalid export");
         MessageDigest digest;
         try {
@@ -196,18 +211,19 @@ public final class StorageImport {
             if (documentLength(context, uri) > 0) throw new ExistingDocument();
             ParcelFileDescriptor fd = context.getContentResolver().openFileDescriptor(uri, "rw");
             if (fd == null) throw new IOException("Document unavailable");
+            long expected;
             try (ParcelFileDescriptor.AutoCloseOutputStream out =
                          new ParcelFileDescriptor.AutoCloseOutputStream(fd)) {
                 long size = fd.getStatSize();
                 if (size > 0) throw new ExistingDocument();
                 if (size < 0) throw new IOException("Unknown document size");
-                if (transfer(in, out, digest) != expected)
-                    throw new IOException("Incomplete source");
+                expected = writer.write(new DigestOutputStream(out, digest));
+                if (expected <= 0) throw new IOException("Empty export");
                 out.getFD().sync();
             }
             byte[] sent = digest.digest();
             try (InputStream check = context.getContentResolver().openInputStream(uri)) {
-                if (transfer(check, null, digest) != expected ||
+                if (transfer(check, null, digest, expected) != expected ||
                         !MessageDigest.isEqual(sent, digest.digest()))
                     throw new IOException("Could not verify export");
             }

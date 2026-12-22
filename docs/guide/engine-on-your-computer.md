@@ -66,7 +66,8 @@ The [Tailscale page](../../chess-uci-server/docs/tailscale.md) has the details. 
 
 ## Is this safe?
 
-- The connection is encrypted, and the server only talks to a device that has its access token. The phone gets the token when you pair.
+- The setup above uses TLS encryption. The phone gets an access token when you pair. If the app says **Server login requires TLS**, enable TLS on the server, pair again and run **Test Connection**. Keep authentication enabled.
+- A manually configured server without a login can still accept plain TCP. Other people on the network may be able to read chess traffic on that connection.
 - The app remembers the server's certificate. If a different server answers at the same address, the app refuses to connect and says so.
 - The app can only send chess commands to the engine, and the server drops engine options that would write files on your computer.
 - The QR code and the connection file contain the token. Do not post them or send them to people who should not use your server.

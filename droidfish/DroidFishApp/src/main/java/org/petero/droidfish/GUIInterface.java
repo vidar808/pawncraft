@@ -43,6 +43,14 @@ public interface GUIInterface {
         public boolean ponder = false;
         public boolean thinking = false;
         public boolean analyzing = false;
+        public boolean moveRequested;
+        public boolean checkingConnection;
+        public int reconnectAttempt, reconnectLimit;
+        public boolean reconnectStopped;
+
+        boolean hasEngineNotice() {
+            return moveRequested || checkingConnection || reconnectAttempt > 0 || reconnectStopped;
+        }
     }
 
     /** Set the status text. */
@@ -93,6 +101,9 @@ public interface GUIInterface {
     /** Report UCI engine error message. */
     void reportEngineError(String errMsg);
 
+    /** Dismiss an error for a connection that is no longer current. */
+    void clearEngineError();
+
     /** Report that automatic restarts after engine loss have stopped. */
     void reportEngineRecoveryFailed();
 
@@ -129,6 +140,12 @@ public interface GUIInterface {
 
     /** Return true if only main-line moves are to be kept. */
     boolean discardVariations();
+
+    /** A new game has replaced the live one, including after a successful import. */
+    default void gameReplaced() { }
+
+    /** Keep a private copy independently of PGN export preferences. */
+    default void checkpoint(Game.Change reason, String title, byte[] data) { }
 
     /** Save the current game to the auto-save file, if storage permission has been granted. */
     void autoSaveGameIfAllowed(String pgn);

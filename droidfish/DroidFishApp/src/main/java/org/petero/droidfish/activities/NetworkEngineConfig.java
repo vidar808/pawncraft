@@ -18,13 +18,17 @@
 
 package org.petero.droidfish.activities;
 
+import org.petero.droidfish.OnlineAccess;
 import java.io.File;
 import java.io.FileWriter;
 import java.io.IOException;
+import java.net.InetSocketAddress;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import org.petero.droidfish.DroidFishApp;
 import org.petero.droidfish.FileUtil;
@@ -123,6 +127,10 @@ public class NetworkEngineConfig extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (!OnlineAccess.SERVERS.allowed()) {
+            finish();
+            return;
+        }
         setContentView(R.layout.activity_network_engine_config);
         setTitle(R.string.net_config_title);
 
@@ -460,19 +468,14 @@ public class NetworkEngineConfig extends AppCompatActivity {
     }
 
     private void launchQrScanner() {
+        // Pairing codes can contain credentials. Only the scanner bundled in this app may read them.
+        Intent intent = new Intent(this, com.journeyapps.barcodescanner.CaptureActivity.class);
+        intent.setAction("com.google.zxing.client.android.SCAN");
+        intent.putExtra("SCAN_MODE", "QR_CODE_MODE");
         try {
-            Intent intent = new Intent("com.google.zxing.client.android.SCAN");
-            intent.putExtra("SCAN_MODE", "QR_CODE_MODE");
             startActivityForResult(intent, RESULT_SCAN_QR);
         } catch (ActivityNotFoundException e) {
-            try {
-                Intent intent = new Intent(this,
-                        Class.forName("com.journeyapps.barcodescanner.CaptureActivity"));
-                startActivityForResult(intent, RESULT_SCAN_QR);
-            } catch (ClassNotFoundException | ActivityNotFoundException ex) {
-                DroidFishApp.toast("QR scanner not available. Install Barcode Scanner app.",
-                        Toast.LENGTH_LONG);
-            }
+            DroidFishApp.toast(R.string.qr_scanner_unavailable, Toast.LENGTH_LONG);
         }
     }
 
@@ -662,10 +665,15 @@ public class NetworkEngineConfig extends AppCompatActivity {
 
         private final String code;
         private final AlertDialog progress;
-        private final long started = SystemClock.uptimeMillis();
+        private final Runnable poll = this::look;
+        private final Runnable deadline = this::finishDiscovery;
+        private final Set<InetSocketAddress> tried = new HashSet<>();
+        private final Set<String> contacted = new HashSet<>();
         private NetworkDiscovery search;
+        private List<NetworkDiscovery.DiscoveredEngine> results;
         private int found;
         private long foundAt;
+        private ServerLink.Failure failure;
         private volatile boolean cancelled;
         private volatile ServerLink link;
 
@@ -682,7 +690,7 @@ public class NetworkEngineConfig extends AppCompatActivity {
         void start(String address) {
             progress.show();
             if (!address.isEmpty()) {
-                tryServers(Collections.singletonList(new Server(address)));
+                tryServer(new Server(address));
                 return;
             }
             search = new NetworkDiscovery(NetworkEngineConfig.this);
@@ -693,76 +701,107 @@ public class NetworkEngineConfig extends AppCompatActivity {
                 public void onEngineRemoved(String serviceName) {}
                 @Override
                 public void onDiscoveryError(String message) {
-                    foundAt = -SEARCH_MS; // Ends the search at the next look
+                    finishDiscovery();
                 }
             });
-            discoveryHandler.postDelayed(this::look, POLL_MS);
+            discoveryHandler.postDelayed(deadline, SEARCH_MS);
+            discoveryHandler.postDelayed(poll, POLL_MS);
         }
 
-        /** Go on when the servers on the network have had time to answer. */
+        // Freeze the results at the original deadline, even if a connection is in flight.
+        private void finishDiscovery() {
+            discoveryHandler.removeCallbacks(deadline);
+            if (search != null && results == null) {
+                results = search.getDiscoveredEngines();
+                search.stopDiscovery();
+            }
+        }
+
+        private boolean inactive() {
+            return cancelled || isFinishing() || isDestroyed();
+        }
+
+        /** Select one endpoint at a time on the UI thread. A cached service can
+         *  arrive before a replacement on the same host. Keep listening while
+         *  connecting, but never give the search a new deadline. */
         private void look() {
-            if (cancelled)
+            if (inactive())
                 return;
-            long now = SystemClock.uptimeMillis();
-            List<NetworkDiscovery.DiscoveredEngine> engines = search.getDiscoveredEngines();
-            if (engines.size() != found) {
-                found = engines.size();
-                foundAt = now;
-            }
-            boolean enough = found > 0 && now - foundAt >= QUIET_MS;
-            if (!enough && now - started < SEARCH_MS && foundAt >= 0) {
-                discoveryHandler.postDelayed(this::look, POLL_MS);
-                return;
-            }
-            search.stopDiscovery();
-            List<Server> servers = new ArrayList<>();
-            List<String> hosts = new ArrayList<>();
-            for (NetworkDiscovery.DiscoveredEngine engine : engines) {
-                // A server with a port for each engine pairs on any of them
-                if (!hosts.contains(engine.host)) {
-                    hosts.add(engine.host);
-                    servers.add(new Server(engine.host, engine.port));
+            List<NetworkDiscovery.DiscoveredEngine> engines =
+                    results != null ? results : search.getDiscoveredEngines();
+            if (failure == null && results == null) {
+                long now = SystemClock.uptimeMillis();
+                if (engines.size() != found) {
+                    found = engines.size();
+                    foundAt = now;
+                }
+                if (found == 0 || now - foundAt < QUIET_MS) {
+                    discoveryHandler.postDelayed(poll, POLL_MS);
+                    return;
                 }
             }
-            if (servers.isEmpty())
+            for (NetworkDiscovery.DiscoveredEngine engine : engines) {
+                if (!contacted.contains(engine.host) &&
+                        tried.add(InetSocketAddress.createUnresolved(engine.host, engine.port))) {
+                    tryServer(new Server(engine.host, engine.port));
+                    return;
+                }
+            }
+            if (failure == null) {
                 failed(getString(R.string.pair_code_not_found));
-            else
-                tryServers(servers);
+            } else if (failure.problem == ServerLink.Problem.REFUSED) {
+                if (results == null) {
+                    discoveryHandler.postDelayed(poll, POLL_MS);
+                } else {
+                    failed(getString(R.string.pair_code_port_changed));
+                }
+            } else {
+                failed(ConnectionAdvice.failure(NetworkEngineConfig.this, failure));
+            }
         }
 
-        /** Try the code on each server until one takes it. A server that shows no
-         *  code says so, which costs nothing; a wrong code costs one of its tries,
-         *  so nothing else is tried after that. */
-        private void tryServers(final List<Server> servers) {
+        private void tryServer(Server server) {
+            progress.setMessage(getString(R.string.pair_code_pairing, server.host));
             new Thread(() -> {
-                ServerLink.Failure failure = null;
-                for (final Server server : servers) {
-                    if (cancelled)
-                        return;
-                    runOnUiThread(() -> progress.setMessage(
-                            getString(R.string.pair_code_pairing, server.host)));
-                    ServerLink l = ServerLink.forPairing(server.host, server.port, REPLY_TIMEOUT_MS);
-                    link = l;
-                    try {
-                        final String payload = l.pair(code);
-                        runOnUiThread(() -> paired(payload));
-                        return;
-                    } catch (ServerLink.Failure e) {
-                        if (failure == null || rank(e.problem) > rank(failure.problem))
-                            failure = e;
-                        if (e.problem == ServerLink.Problem.PAIRING_WRONG_CODE)
-                            break;
-                    }
+                ServerLink attempt = ServerLink.forPairing(server.host, server.port, REPLY_TIMEOUT_MS);
+                link = attempt;
+                if (cancelled) {
+                    attempt.close();
+                    return;
                 }
-                final ServerLink.Failure result = failure;
-                runOnUiThread(() -> failed(ConnectionAdvice.failure(NetworkEngineConfig.this, result)));
+                try {
+                    String payload = attempt.pair(code);
+                    runOnUiThread(() -> paired(payload));
+                } catch (ServerLink.Failure e) {
+                    runOnUiThread(() -> onFailure(server, e));
+                }
             }).start();
+        }
+
+        private void onFailure(Server server, ServerLink.Failure error) {
+            if (inactive())
+                return;
+            if (search == null || error.problem == ServerLink.Problem.PAIRING_WRONG_CODE) {
+                failed(ConnectionAdvice.failure(NetworkEngineConfig.this, error));
+                return;
+            }
+            // Only a refused TCP connection proves no pairing exchange began.
+            // A server with multiple engine ports must get at most one code attempt.
+            if (error.problem != ServerLink.Problem.REFUSED)
+                contacted.add(server.host);
+            else if (results == null) {
+                search.watchPort(server.host, server.port);
+                progress.setMessage(getString(R.string.pair_code_refreshing));
+            }
+            if (failure == null || failure.problem == ServerLink.Problem.REFUSED ||
+                    rank(error.problem) > rank(failure.problem))
+                failure = error;
+            look();
         }
 
         /** Which failure to report if several servers were tried. */
         private int rank(ServerLink.Problem problem) {
             switch (problem) {
-            case PAIRING_WRONG_CODE:  return 3;
             case PAIRING_CLOSED:      return 2;
             case PAIRING_UNSUPPORTED: return 1;
             default:                  return 0;
@@ -770,7 +809,8 @@ public class NetworkEngineConfig extends AppCompatActivity {
         }
 
         private void paired(String payload) {
-            if (cancelled || isFinishing() || isDestroyed())
+            finishDiscovery();
+            if (inactive())
                 return;
             progress.dismiss();
             lastPairingCode = ""; // It worked once
@@ -778,7 +818,8 @@ public class NetworkEngineConfig extends AppCompatActivity {
         }
 
         private void failed(String message) {
-            if (cancelled || isFinishing() || isDestroyed())
+            finishDiscovery();
+            if (inactive())
                 return;
             progress.dismiss();
             new AlertDialog.Builder(NetworkEngineConfig.this)
@@ -791,8 +832,8 @@ public class NetworkEngineConfig extends AppCompatActivity {
 
         void cancel() {
             cancelled = true;
-            if (search != null)
-                search.stopDiscovery();
+            discoveryHandler.removeCallbacks(poll);
+            finishDiscovery();
             ServerLink l = link;
             if (l != null)
                 l.close();

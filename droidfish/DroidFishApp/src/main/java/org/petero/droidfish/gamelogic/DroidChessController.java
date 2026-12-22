@@ -107,8 +107,14 @@ public class DroidChessController {
         latestThinkingInfo = null;
     }
 
+    private void replaceGame(Game replacement) {
+        game = replacement;
+        gui.gameReplaced();
+    }
+
     /** Start a new game. */
     public final synchronized void newGame(GameMode gameMode, TimeControlData tcData) {
+        checkpoint(Game.Change.NEW_GAME);
         boolean updateGui = abortSearch();
         if (updateGui)
             updateGUI();
@@ -121,7 +127,7 @@ public class DroidChessController {
         computerPlayer.queueStartEngine(searchId, engine);
         searchId++;
         Game oldGame = game;
-        game = new Game(gameTextListener, tcData);
+        replaceGame(new Game(gameTextListener, tcData));
         computerPlayer.uciNewGame();
         setPlayerNames(game);
         updateGameMode();
@@ -166,6 +172,7 @@ public class DroidChessController {
         analysisPaused = paused;
         searchId++;
         updateComputeThreads();
+        updateStatus();
     }
 
     public final synchronized boolean isAnalysisPaused() {
@@ -233,15 +240,61 @@ public class DroidChessController {
 
     /** Automatic search restarts after an engine loss: 3 per 2 minutes,
      *  after 1 s, 2 s and 4 s. */
-    private final RetryBudget engineLossRetries = new RetryBudget(3, 120000, 1000);
+    private static final int MAX_RETRIES = 3;
+    private final RetryBudget engineLossRetries = new RetryBudget(MAX_RETRIES, 120000, 1000);
+    // Recovery belongs to one search. Moving, changing mode or starting a
+    // different game invalidates both the UI and any outstanding retry.
+    private int reconnectId = -1;
+    private int reconnectAttempt;
+
+    private synchronized void engineLost(int id, boolean network, boolean retryable) {
+        if (id != searchId || game == null || computerPlayer == null)
+            return;
+        // A permanent refusal already has a specific explanation and action.
+        if (!retryable) {
+            engineLossRetries.cancel();
+            reconnectId = -1;
+            updateStatus();
+            return;
+        }
+        RetryBudget.Attempt retry = engineLossRetries.schedule(GameClock.now());
+        if (network) {
+            gui.clearEngineError();
+            reconnectId = id;
+            reconnectAttempt = retry == null ? 0 : retry.number;
+        } else if (retry == null) {
+            gui.reportEngineRecoveryFailed();
+        }
+        // A stopped local engine is no longer thinking or analyzing either.
+        updateStatus();
+        if (retry != null)
+            gui.runOnUIThreadDelayed(() -> restartSearchAfterEngineLoss(id, retry), retry.delayMs);
+    }
+
+    private synchronized void connectionStatusChanged(int instance) {
+        if (game != null && computerPlayer != null && computerPlayer.sameEngineInstance(instance))
+            updateStatus();
+    }
+
+    private synchronized void networkEngineReady(int id) {
+        if (id != searchId || game == null || !engineInitialized())
+            return;
+        engineLossRetries.cancel();
+        gui.clearEngineError();
+        if (id == reconnectId) {
+            reconnectId = -1;
+            updateStatus();
+        }
+    }
 
     /** Re-issue the current search after the engine was lost. The new request
      *  carries the full game history, current clock times and the engine's
      *  saved options, so a restarted or reconnected engine continues the game. */
-    private synchronized void restartSearchAfterEngineLoss(int lostId) {
-        if (game == null || computerPlayer == null || lostId != searchId)
+    private synchronized void restartSearchAfterEngineLoss(int lostId, RetryBudget.Attempt retry) {
+        if (game == null || computerPlayer == null || lostId != searchId ||
+                !engineLossRetries.start(retry, GameClock.now()))
             return; // The user moved on (new move, new game, mode change) meanwhile
-        restartSearch();
+        restartSearch(lostId == reconnectId);
     }
 
     /** Start the current search again, e.g. when a failed engine can be used again. */
@@ -250,8 +303,14 @@ public class DroidChessController {
     }
 
     private void restartSearch() {
+        restartSearch(false);
+    }
+
+    private void restartSearch(boolean reconnecting) {
         if (game != null) {
             abortSearch();
+            if (reconnecting)
+                reconnectId = searchId;
             updateComputeThreads();
             updateGUI();
         }
@@ -335,10 +394,47 @@ public class DroidChessController {
             updateGUI();
     }
 
-    /** Only replace the game after reading a complete snapshot. */
-    public final synchronized boolean fromByteArray(byte[] data, int version) {
+    private void checkpoint(Game.Change reason) {
+        if (game == null) return;
+        if ((reason == Game.Change.NEW_GAME || reason == Game.Change.REPLACE) &&
+                game.tree.rootNode.getFirstChild() == null &&
+                TextIO.startPosFEN.equals(TextIO.toFEN(game.tree.startPos)) &&
+                game.tree.rootNode.postComment.isEmpty() &&
+                game.treeHashSignature == Util.stringHash(game.tree.toPGN(pgnOptions)))
+            return;
+        gui.checkpoint(reason, checkpointTitle(), toByteArray());
+    }
+
+    private static String shortName(String value) {
+        String name = value.substring(0, Math.min(value.length(), 28)).replaceAll("\\p{Cntrl}", " ").trim();
+        return name.isEmpty() ? "?" : name;
+    }
+
+    public final synchronized String checkpointTitle() {
+        String white = shortName(game.tree.white);
+        String black = shortName(game.tree.black);
+        String label = white + " – " + black;
+        if (white.equals("?") && black.equals("?")) {
+            // Pasted games often have no headers. Show a short main line instead.
+            Node node = game.tree.rootNode;
+            StringBuilder line = new StringBuilder();
+            for (int i = 0; i < 4 && node.getFirstChild() != null; i++) {
+                node = node.getFirstChild();
+                if (i > 0) line.append(' ');
+                line.append(shortName(node.moveStr));
+            }
+            label = line.length() > 0 ? line.toString() : TextIO.toFEN(game.tree.startPos);
+        }
+        if (game.tree.currentNode == game.tree.rootNode) return label;
+        Position pos = game.currPos();
+        String move = EditTarget.numbered(game.tree.currentNode,
+                pos.fullMoveCounter - (pos.whiteMove ? 1 : 0), !pos.whiteMove);
+        return label + "  ·  " + move;
+    }
+
+    private Game decodeGame(byte[] data, int version) {
         if (version < 1 || version > Game.STATE_VERSION)
-            return false;
+            return null;
         try (DataInputStream dis = new DataInputStream(new ByteArrayInputStream(data))) {
             // Formats before v3 relied on the configured time control.
             TimeControlData tc = version < 3 ? game.timeController.tcData : new TimeControlData();
@@ -348,11 +444,37 @@ public class DroidChessController {
             restored.setGamePaused(true);
             restored.readFromStream(dis, version);
             restored.tree.translateMoves();
-            game = restored;
+            return restored;
         } catch (IOException | ChessParseError | IndexOutOfBoundsException | IllegalArgumentException e) {
-            return false;
+            return null;
         }
+    }
+
+    /** Only replace the game after reading a complete snapshot. */
+    public final synchronized boolean fromByteArray(byte[] data, int version) {
+        Game restored = decodeGame(data, version);
+        if (restored == null) return false;
+        replaceGame(restored);
         updateGameMode();
+        return true;
+    }
+
+    /** Open in edit mode so an engine cannot immediately change the restored position. */
+    public final synchronized boolean restoreCheckpoint(byte[] data, byte[] outgoing) {
+        // An engine or the player could have moved while the outgoing copy was written.
+        byte[] live = toByteArray();
+        if (live == null || live.length != outgoing.length) return false;
+        // The final int in a version 6 snapshot is the running turn's elapsed time.
+        for (int i = 0; i < live.length - 4; i++)
+            if (live[i] != outgoing[i]) return false;
+        Game restored = decodeGame(data, Game.STATE_VERSION);
+        if (restored == null) return false;
+        abortSearch();
+        replaceGame(restored);
+        gameTextListener.clear();
+        gameMode = new GameMode(GameMode.EDIT_GAME);
+        computerPlayer.uciNewGame();
+        startGame();
         return true;
     }
 
@@ -397,6 +519,10 @@ public class DroidChessController {
         return game.tree.toPGN(pgnOptions);
     }
 
+    public synchronized String libraryPgn() {
+        return game.tree.toPGN(LibraryPgn.options());
+    }
+
     /** Parse a string as FEN or PGN data. */
     public final synchronized void setFENOrPGN(String fenPgn, boolean setModified) throws ChessParseError {
         if (!fenPgn.isEmpty() && fenPgn.charAt(0) == '\ufeff')
@@ -412,9 +538,10 @@ public class DroidChessController {
                 throw e;
             newGame.tree.translateMoves();
         }
+        checkpoint(Game.Change.REPLACE);
         searchId++;
         Game oldGame = game;
-        game = newGame;
+        replaceGame(newGame);
         gameTextListener.clear();
         updateGameMode();
         abortSearch();
@@ -669,6 +796,8 @@ public class DroidChessController {
 
     /** Delete whole game sub-tree rooted at current position. */
     public final synchronized void removeSubTree() {
+        if (game.getLastMove() != null || game.canRedoMove())
+            checkpoint(Game.Change.VARIATION);
         abortSearch();
         game.removeSubTree();
         updateComputeThreads();
@@ -737,8 +866,8 @@ public class DroidChessController {
 
     /** Request computer player to make a move immediately. */
     public final synchronized void stopSearch() {
-        if (!humansTurn() && (computerPlayer != null))
-            computerPlayer.moveNow();
+        if (!humansTurn() && computerPlayer != null && computerPlayer.moveNow(searchId))
+            updateStatus();
     }
 
     /** Stop ponder search. */
@@ -766,6 +895,7 @@ public class DroidChessController {
 
     /** Set PGN header tags and values. */
     public final synchronized void setHeaders(Map<String,String> headers) {
+        if (!headers.isEmpty()) checkpoint(Game.Change.HEADERS);
         boolean resultChanged = game.tree.setHeaders(headers);
         gameTextListener.clear();
         if (resultChanged) {
@@ -1167,25 +1297,35 @@ public class DroidChessController {
         }
 
         @Override
-        public void notifyEngineLost(final int id) {
-            // Engine thread; do not take the controller lock here.
-            long delay = engineLossRetries.nextDelay(GameClock.now());
-            if (delay < 0) {
-                // Too many failures recently: leave it to the user, and say so
-                gui.runOnUIThread(gui::reportEngineRecoveryFailed);
-                return;
-            }
-            gui.runOnUIThreadDelayed(() -> restartSearchAfterEngineLoss(id), delay);
+        public void notifyEngineLost(int id, boolean network, boolean retryable) {
+            // Validate the search on the GUI thread before spending retry budget.
+            gui.runOnUIThread(() -> engineLost(id, network, retryable));
         }
 
         @Override
-        public void reportEngineError(final String errMsg) {
-            gui.runOnUIThread(() -> gui.reportEngineError(errMsg));
+        public void notifyConnectionStatusChanged(int instance) {
+            gui.runOnUIThread(() -> connectionStatusChanged(instance));
+        }
+
+        @Override
+        public void notifyNetworkEngineReady(int id) {
+            gui.runOnUIThread(() -> networkEngineReady(id));
+        }
+
+        @Override
+        public void reportEngineError(int instance, String errMsg) {
+            int id = searchId;
+            gui.runOnUIThread(() -> {
+                if (id == searchId && computerPlayer.sameEngineInstance(instance))
+                    gui.reportEngineError(errMsg);
+            });
         }
     }
 
     /** Discard current search. Return true if GUI update needed. */
     private boolean abortSearch() {
+        engineLossRetries.cancel();
+        gui.clearEngineError();
         ponderMove = null;
         searchId++;
         if (computerPlayer == null)
@@ -1211,6 +1351,7 @@ public class DroidChessController {
 
     private void updateGameMode() {
         if (game != null) {
+            if (game.beforeEdit == null) game.beforeEdit = this::checkpoint;
             boolean gamePaused = !gameMode.clocksActive() || (humansTurn() && guiPaused);
             game.setGamePaused(gamePaused);
             updateRemainingTime();
@@ -1388,16 +1529,25 @@ public class DroidChessController {
         return false;
     }
 
-    private void updateGUI() {
+    private void updateStatus() {
         GUIInterface.GameStatus s = new GUIInterface.GameStatus();
         s.state = game.getGameState();
         if (s.state == GameState.ALIVE) {
             s.moveNr = game.currPos().fullMoveCounter;
             s.white = game.currPos().whiteMove;
             SearchType st = SearchType.NONE;
-            if (computerPlayer != null)
-                st = computerPlayer.getSearchType();
+            if (searchId == reconnectId) {
+                s.reconnectAttempt = reconnectAttempt;
+                s.reconnectLimit = MAX_RETRIES;
+                s.reconnectStopped = reconnectAttempt == 0;
+            } else if (computerPlayer != null) {
+                if (computerPlayer.checkingConnection(searchId))
+                    s.checkingConnection = true;
+                else
+                    st = computerPlayer.getSearchType();
+            }
             switch (st) {
+            case MOVE_REQUESTED: s.moveRequested = true; break;
             case SEARCH:  s.thinking  = true; break;
             case PONDER:  s.ponder    = true; break;
             case ANALYZE: s.analyzing = true; break;
@@ -1408,6 +1558,10 @@ public class DroidChessController {
                 s.drawInfo = game.getDrawInfo(localPt());
         }
         gui.setStatus(s);
+    }
+
+    private void updateGUI() {
+        updateStatus();
         updateMoveList();
 
         StringBuilder sb = new StringBuilder();

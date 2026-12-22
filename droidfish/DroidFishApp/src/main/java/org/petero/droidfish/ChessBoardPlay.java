@@ -111,11 +111,24 @@ public class ChessBoardPlay extends AccessibleChessBoard {
             return;
         int wrap = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED);
         toolbar.measure(widthSpec, wrap);
-        status.measure(widthSpec, wrap);
-        int statusHeight = Math.max(status.getMeasuredHeight(), 2 * status.getLineHeight()
-                + status.getCompoundPaddingTop() + status.getCompoundPaddingBottom());
+        // Size from the font, independent of what happens to be on the turn line.
+        // Extra lines wrap into the space below the controls.
+        Paint.FontMetricsInt font = status.getPaint().getFontMetricsInt();
+        int statusHeight = 2 * status.getLineHeight() + font.ascent - font.top
+                + font.bottom - font.descent + status.getCompoundPaddingTop()
+                + status.getCompoundPaddingBottom();
+        int reserved = statusHeight + 2 * moves.getLineHeight();
+        ViewGroup warning = parent.findViewById(R.id.save_panel);
+        if (warning != null && warning.getChildCount() > 0) {
+            // Spend the history space first. Only a taller warning or wrapped turn
+            // should need any of the board's space.
+            View turn = parent.findViewById(R.id.turnRow);
+            turn.measure(widthSpec, wrap);
+            warning.measure(widthSpec, wrap);
+            reserved = Math.max(reserved, turn.getMeasuredHeight() + warning.getMeasuredHeight());
+        }
         int available = MeasureSpec.getSize(heightSpec) - toolbar.getMeasuredHeight()
-                - statusHeight - 2 * moves.getLineHeight() - evalBarSpace(false);
+                - reserved - evalBarSpace(false);
         setMeasuredDimension(MeasureSpec.getSize(widthSpec), Math.max(0, Math.min(getMeasuredHeight(), available)));
     }
 

@@ -36,6 +36,7 @@ public class NetworkEngineConnectTest {
     @Before
     public void start() throws Exception {
         server = new FakeChessServer();
+        server.keyStore = "server";
         server.token = "secret";
         Context context = mock(Context.class);
         when(context.getString(anyInt())).thenAnswer(inv -> "string " + inv.getArgument(0));
@@ -57,9 +58,11 @@ public class NetworkEngineConnectTest {
     }
 
     private void connect(String token, String engineName) throws Exception {
+        String security = server.keyStore.isEmpty() ? "notls" : "tls";
+        String pin = server.keyStore.isEmpty() ? "" : FakeChessServer.fingerprint(server.keyStore);
         File config = folder.newFile("engine");
         try (FileWriter w = new FileWriter(config)) {
-            w.write("NETE\n127.0.0.1\n" + server.port() + "\nnotls\n" + token + "\n\ntoken\n" +
+            w.write("NETE\n127.0.0.1\n" + server.port() + "\n" + security + "\n" + token + "\n" + pin + "\ntoken\n" +
                     "\n\n\n\n\n\n" + engineName + "\n");
         }
         engine = new NetworkEngine(config.getPath(), new EngineOptions(), errors::add);
@@ -87,6 +90,15 @@ public class NetworkEngineConnectTest {
             Thread.sleep(50);
         assertTrue("says goodbye", server.received.contains("quit"));
         assertNull("no message when stopped on purpose", errors.poll());
+    }
+
+    @Test
+    public void refusesSavedLoginWithoutTls() throws Exception {
+        server.keyStore = "";
+        connect("secret", "Dragon");
+        assertFails(R.string.conn_login_requires_tls);
+        assertTrue(engine.failedForGood());
+        assertTrue(server.received.isEmpty());
     }
 
     @Test
@@ -137,6 +149,7 @@ public class NetworkEngineConnectTest {
         connect("secret", "Dragon");
         Thread.sleep(500);
         server = new FakeChessServer(port);
+        server.keyStore = "server";
         server.token = "secret";
         assertEquals("id name Test engine 1", engine.readLineFromEngine(10000));
         assertNull(errors.poll());

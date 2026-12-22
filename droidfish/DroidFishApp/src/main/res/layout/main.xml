@@ -35,45 +35,7 @@
 
         <include layout="@layout/play_controls" />
 
-        <view
-            class="org.petero.droidfish.view.MyRelativeLayout"
-            android:orientation="vertical"
-            android:layout_width="fill_parent"
-            android:layout_height="fill_parent">
-
-            <ScrollView
-                android:id="@+id/scrollView"
-                android:layout_above="@+id/scrollViewBot"
-                android:layout_width="fill_parent"
-                android:layout_height="fill_parent">
-
-                <view
-                    class="org.petero.droidfish.view.MoveListView"
-                    android:id="@+id/moveList"
-                    android:layout_width="fill_parent"
-                    android:layout_height="wrap_content"
-                    android:includeFontPadding="true"
-                    android:padding="0dp" />
-            </ScrollView>
-
-            <view
-                class="org.petero.droidfish.view.MyScrollView"
-                android:id="@+id/scrollViewBot"
-                android:layout_alignParentBottom="true"
-                android:layout_width="fill_parent"
-                android:layout_height="wrap_content">
-
-                <TextView
-                    android:id="@+id/thinking"
-                    android:tag="thinking"
-                    android:layout_width="fill_parent"
-                    android:layout_height="wrap_content"
-                    android:includeFontPadding="true"
-                    android:fontFamily="monospace"
-                    android:typeface="monospace"
-                    android:textSize="12sp" />
-            </view>
-        </view>
+        <include layout="@layout/play_history" />
     </LinearLayout>
 
     <include layout="@layout/left_drawer" />

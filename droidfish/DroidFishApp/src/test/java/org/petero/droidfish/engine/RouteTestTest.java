@@ -103,8 +103,49 @@ public class RouteTestTest {
         assertEquals(State.FAILED, results.get(kind).state);
     }
 
+    private void useTls() throws Exception {
+        server.keyStore = "server";
+        tls = true;
+        fingerprint = FakeChessServer.fingerprint("server");
+    }
+
+    @Test
+    public void refusesCredentialsBeforeOpeningAnySocket() throws Exception {
+        try (ServerSocket listener = new ServerSocket(0, 5, InetAddress.getByName("127.0.0.1"))) {
+            String address = "127.0.0.1";
+            String portNumber = Integer.toString(listener.getLocalPort());
+            for (String method : new String[]{"token", "psk", "both"}) {
+                String[] lines = {"NETE", address, portNumber, "notls",
+                        method.equals("psk") ? "" : "example", "", method,
+                        method.equals("token") ? "" : "example", address, portNumber, "session"};
+                NetworkProfile profile = NetworkProfile.parse(lines);
+                assertEquals(2, profile.routes().size());
+                for (NetworkProfile.Route route : profile.routes()) {
+                    ServerLink link = new ServerLink(profile, null, 1000, mock(NetworkFileLogger.class));
+                    try {
+                        link.open(route);
+                        fail("Opening a login route must require TLS");
+                    } catch (ServerLink.Failure f) {
+                        assertEquals(Problem.LOGIN_REQUIRES_TLS, f.problem);
+                        assertSame(route, f.route);
+                        assertTrue(ConnectionAdvice.pairAgain(f.problem));
+                    } finally {
+                        link.close();
+                    }
+                }
+            }
+            listener.setSoTimeout(200);
+            try (java.net.Socket unexpected = listener.accept()) {
+                fail("The listener should not receive a connection");
+            } catch (java.net.SocketTimeoutException expected) {
+                // No route reached the listener.
+            }
+        }
+    }
+
     @Test
     public void workingServer() throws Exception {
+        useTls();
         server.token = token = "secret";
         run();
         assertWorks(RouteKind.HOME);
@@ -113,7 +154,21 @@ public class RouteTestTest {
     }
 
     @Test
+    public void disabledLoginIgnoresOldCredentialsOnPlainTcp() throws Exception {
+        String[] lines = {"NETE", "127.0.0.1", Integer.toString(server.port()), "notls",
+                "old token", "", "none", "old key"};
+        try (ServerLink link = new ServerLink(NetworkProfile.parse(lines), null, 5000,
+                                              mock(NetworkFileLogger.class))) {
+            link.openAny();
+            link.login();
+            assertEquals(server.engines, link.engines());
+            assertEquals(Collections.singletonList("ENGINE_LIST"), server.received);
+        }
+    }
+
+    @Test
     public void serverWithoutLoginIsUsedWithSavedToken() throws Exception {
+        useTls();
         token = "old";
         run();
         assertWorks(RouteKind.HOME);
@@ -139,6 +194,8 @@ public class RouteTestTest {
     public void reasonsGivenByTheServer() throws Exception {
         for (String withToken : new String[]{"", "secret"}) {
             token = withToken;
+            if (!token.isEmpty())
+                useTls();
             server.refusal = "address";
             run();
             assertFails(RouteKind.HOME, Problem.NOT_ALLOWED);
@@ -160,6 +217,7 @@ public class RouteTestTest {
 
     @Test
     public void wrongTokenIsSentOnlyOnce() throws Exception {
+        useTls();
         server.token = "new";
         token = "old";
         external = tailscale = "127.0.0.1"; // The same server by another name
@@ -173,10 +231,8 @@ public class RouteTestTest {
 
     @Test
     public void certificates() throws Exception {
-        server.keyStore = "server";
+        useTls();
         server.token = token = "secret";
-        tls = true;
-        fingerprint = FakeChessServer.fingerprint("server");
         run();
         assertWorks(RouteKind.HOME);
 
@@ -202,14 +258,11 @@ public class RouteTestTest {
 
         server.keyStore = "server";
         tls = false;
-        for (String withToken : new String[]{"", "secret"}) {
-            token = withToken;
-            run();
-            assertFails(RouteKind.HOME, Problem.ENCRYPTION_NEEDED);
-            server.closeSilently = 1; // The second connection looks for a certificate
-            run();
-            assertFails(RouteKind.HOME, Problem.ENCRYPTION_NEEDED);
-        }
+        run();
+        assertFails(RouteKind.HOME, Problem.ENCRYPTION_NEEDED);
+        server.closeSilently = 1; // The second connection looks for a certificate
+        run();
+        assertFails(RouteKind.HOME, Problem.ENCRYPTION_NEEDED);
         server.keyStore = "";
         server.closeSilently = 1;
         run();
@@ -297,17 +350,19 @@ public class RouteTestTest {
         relaySession = "session1";
         relayPort = port;
         server.relay = "session1";
-        server.token = token = "secret";
         run();
         assertWorks(RouteKind.RELAY);
 
-        server.keyStore = "server";
-        tls = true;
-        fingerprint = FakeChessServer.fingerprint("server");
+        server.token = token = "secret";
+        run();
+        assertFails(RouteKind.RELAY, Problem.LOGIN_REQUIRES_TLS);
+
+        useTls();
         run();
         assertWorks(RouteKind.RELAY);
 
         tls = false;
+        token = "";
         run();
         assertFails(RouteKind.RELAY, Problem.ENCRYPTION_NEEDED);
 

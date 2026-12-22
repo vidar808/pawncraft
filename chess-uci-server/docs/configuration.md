@@ -207,11 +207,20 @@ A larger value from a client is lowered to the limit, and the client is told. Th
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
-| `inactivity_timeout` | int | `900` | Disconnect clients after N seconds without activity. A running search and replies to the heartbeat count as activity, so with `heartbeat_time` shorter than this a player can think as long as they like. Clients that vanish without closing the connection are dropped after about 4 minutes, even during a search. |
-| `heartbeat_time` | int | `300` | Send heartbeat every N seconds. |
+| `inactivity_timeout` | number | `900` | Seconds of inactivity before disconnecting. Client input, engine output and a running search count as activity. Set to `0` to disable idle checks. |
+| `heartbeat_time` | number | `300` | Seconds between `isready` checks on an idle engine. Set to `0` to disable heartbeats. |
 | `watchdog_timer_interval` | int | `300` | Watchdog check interval (seconds). |
 | `session_keepalive_timeout` | int | `0` | Keep engine process alive after disconnect (seconds). 0 = disabled. |
 | `info_throttle_ms` | int | `0` | Throttle UCI info output (milliseconds). 0 = disabled. |
+
+To stay connected while thinking, keep `heartbeat_time` above zero and below
+`inactivity_timeout`. With the defaults, the engine's reply every five minutes
+keeps the connection open even when you take more than fifteen minutes to move.
+If the server falls behind, it allows one heartbeat interval (at most one second)
+for a reply at the idle check. Unanswered heartbeats cannot keep the session open.
+
+TCP checks separately for clients that vanish without closing the connection.
+These can drop a lost connection after about four minutes, even during a search.
 
 ### Server Management
 

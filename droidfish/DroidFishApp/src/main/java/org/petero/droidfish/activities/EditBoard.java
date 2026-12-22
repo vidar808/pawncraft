@@ -156,6 +156,18 @@ public class EditBoard extends Activity {
         super.attachBaseContext(DroidFishApp.setLanguage(newBase, false));
     }
 
+    @Override public void onUserInteraction() {
+        super.onUserInteraction();
+        if (cb != null)
+            cb.cancelPendingFocus();
+    }
+
+    @Override protected void onPause() {
+        if (cb != null)
+            cb.cancelPendingFocus();
+        super.onPause();
+    }
+
     @Override
     public void onConfigurationChanged(Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
@@ -385,6 +397,8 @@ public class EditBoard extends Activity {
 
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
+        if (event.getKeyCode() == KeyEvent.KEYCODE_MENU && event.getAction() == KeyEvent.ACTION_DOWN)
+            cb.cancelPendingFocus();
         return BoardMenus.handleMenuKey(drawerLayout, event) || super.dispatchKeyEvent(event);
     }
 
@@ -548,6 +562,12 @@ public class EditBoard extends Activity {
     private void reShowDialog(int id) {
         removeDialog(id);
         showDialog(id);
+    }
+
+    @Override
+    protected void onPrepareDialog(int id, Dialog dialog, Bundle args) {
+        cb.cancelPendingFocus();
+        super.onPrepareDialog(id, dialog, args);
     }
 
     @Override

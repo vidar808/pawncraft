@@ -36,6 +36,7 @@ public class PGNOptions {
         public int pieceType;
     }
     public static class Import {
+        public boolean rejectIllegalMoves;
         public boolean variations;
         public boolean comments;
         public boolean nag;

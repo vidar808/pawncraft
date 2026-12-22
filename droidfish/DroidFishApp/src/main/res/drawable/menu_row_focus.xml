@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ListView selects the keyboard row independently of a checked book.
+     Leave the system's pressed feedback visible when navigating by touch. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_selected="true" android:state_window_focused="true">
+        <shape>
+            <solid android:color="#173C42" />
+            <stroke android:width="2dp" android:color="#80E2DE" />
+            <corners android:radius="5dp" />
+        </shape>
+    </item>
+    <item android:drawable="@android:color/transparent" />
+</selector>

@@ -104,7 +104,7 @@ public interface SearchListener {
     void notifyEngineName(String engineName);
 
     /** Report engine error. */
-    void reportEngineError(String errMsg);
+    void reportEngineError(int instance, String errMsg);
 
     /** Report that engine has been initialized. */
     void notifyEngineInitialized();
@@ -112,5 +112,11 @@ public interface SearchListener {
     /** Report that the engine process or connection ended unexpectedly while
      *  search request id was active. The engine has been shut down; queueing
      *  a new request starts (or reconnects) it again. Called on the engine thread. */
-    void notifyEngineLost(int id);
+    void notifyEngineLost(int id, boolean network, boolean retryable);
+
+    /** A network probe became slow or was answered. Re-read the current search. */
+    void notifyConnectionStatusChanged(int instance);
+
+    /** The network engine finished its readiness check. */
+    void notifyNetworkEngineReady(int id);
 }

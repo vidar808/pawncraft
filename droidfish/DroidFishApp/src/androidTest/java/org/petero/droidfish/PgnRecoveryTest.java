@@ -24,6 +24,7 @@ import static androidx.test.espresso.Espresso.onView;
 import static androidx.test.espresso.action.ViewActions.click;
 import static androidx.test.espresso.assertion.ViewAssertions.matches;
 import static androidx.test.espresso.intent.matcher.IntentMatchers.hasAction;
+import static androidx.test.espresso.matcher.RootMatchers.isDialog;
 import static androidx.test.espresso.matcher.ViewMatchers.isDisplayed;
 import static androidx.test.espresso.matcher.ViewMatchers.withId;
 import static androidx.test.espresso.matcher.ViewMatchers.withText;
@@ -126,8 +127,9 @@ public class PgnRecoveryTest extends BoardTestFixture {
         main(() -> activity.onActivityResult(PgnDocuments.EXPORT_GAME, Activity.RESULT_OK,
                 new Intent().setData(Uri.parse("content://pgn.offline/game.pgn"))));
         awaitDialog(R.string.pgn_not_exported);
-        onView(withText(R.string.pgn_export_recovery)).check(matches(isDisplayed()));
-        onView(withId(android.R.id.button2)).perform(click());
+        onView(withText(R.string.pgn_export_recovery)).inRoot(TestWindows.focusedDialog())
+                .check(matches(isDisplayed()));
+        onView(withId(android.R.id.button2)).inRoot(TestWindows.focusedDialog()).perform(click());
         assertUnchanged();
     }
 
@@ -142,7 +144,7 @@ public class PgnRecoveryTest extends BoardTestFixture {
             activity.startActivityForResult(i, DroidFish.RESULT_SAVE_PGN);
         });
         awaitDialog(R.string.pgn_save_recovery);
-        onView(withText(R.string.pgn_save_copy)).perform(click());
+        onView(withText(R.string.pgn_save_copy)).inRoot(isDialog()).perform(click());
         awaitDialog(R.string.pgn_extension_hint);
         onView(withId(R.id.create_pgn_filename)).check(matches(isDisplayed()));
         onView(withId(android.R.id.button1)).perform(click());

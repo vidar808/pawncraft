@@ -1,5 +1,7 @@
 # DroidFish project QA
 
+For Android interface work, use the [mobile UI review](mobile-ux.md) alongside the device tests.
+
 Open work is tracked in [GitHub Issues](https://github.com/vidar808/pawncraft/issues). See [current status](../docs/development/current-status.md) and [the commit/review workflow](../CONTRIBUTING.md).
 
 The entry point is `qa/run.py`. It coordinates the Android app, gameplay model, engines, opening data, Python server, relay and deployment checks in this repository. The machine's other chess projects are outside scope. The older socket and engine suites described below remain available.
@@ -43,6 +45,34 @@ Select a bounded subset with repeated `--suite`. Android child suites require a 
 .venv-qa/bin/python qa/run.py --suite remote-real-engine --strict
 .venv-qa/bin/python qa/run.py --suite android-build --suite android-core --device emulator-5580 --strict
 ```
+
+## Managed sequential Android checks
+
+On the Ubuntu-Restored CHESS host, use this focused replay after changing pairing, the game library, backup or TalkBack gestures. Run from the project root on the commit being tested. The host needs `pawncraft-scratch`, KVM, Git LFS with the model available locally, the prepared offline Android build environment and the two installed Google APIs images below. Leave other agents' emulators alone and wait for an idle host.
+
+For a terminal or agent session that may time out, start a transient systemd service. Use this on the managed host with permission to create system services. It runs as the invoking user and has a 100-minute limit.
+
+```bash
+bash qa/android/serial_service.sh
+```
+
+The launcher prints the unit name, source commit and commands to follow or cancel it. The launch exit code only confirms startup. Check `journalctl -u UNIT` for the evidence path, storage measurements and successful service exit. Stop an active run with `systemctl stop UNIT`. Closing the log viewer leaves the service running.
+
+For an interactive terminal that will stay open throughout the run, use the foreground command instead.
+
+```bash
+pawncraft-scratch run -- python3 -B -m qa.android.serial_regression --source-ref "$(git rev-parse HEAD)"
+```
+
+The runner checks for a clean QA directory and a matching full commit ID. It builds in a temporary checkout on G, boots a fresh API 34 emulator (4 KiB pages), then shuts it down and removes it before starting API 36 (16 KiB pages). The image and port settings come from `droidfish_test` and `df_api36_16k` in the matrix below. Each strict `qa/run.py` invocation selects `android-build`, `android-talkback` (8 methods) and `android-reliability` (11 pairing, 9 library and 6 backup methods). The second build can reuse the first build's intermediates within this run. The focused selection leaves the full profiles and physical phone checks separate.
+
+The managed emulator requests 3 GiB of guest RAM for API 34 and 6 GiB for the 16 KiB API 36 image. At 3 GiB the latter killed TalkBack during a double tap. The device JSON records the requested RAM in MiB (`ram_mib`) and the guest kernel's usable total in KiB (`mem_total_kib`). These emulator settings do not set a minimum for players' phones.
+
+If a regression fails, check the target's `*-failure.log` alongside its instrumentation report. Before shutdown the runner tries to save recent board gestures, input focus changes, process deaths and memory kills from that emulator. Logs can wrap. A missing event does not prove that a service survived. Preserve the failed result even when a fresh run passes.
+
+The command checks a 20 GiB scratch and 2 GiB local budget before each target. Other jobs can still consume space after a check. A failed check or device stops the sequence. A normal exit, test failure or Ctrl+C removes the temporary checkout, build and AVD and records `finish`. After a host crash, use `pawncraft-scratch status` and preview `pawncraft-scratch clean` for registered leftovers. Never delete shared temporary files by pattern.
+
+Keep the printed `/mnt/g/pwncraft/evidence/serial-…` directory with the issue record. Each attempt gets a fresh path with a summary, device details, logs, QA reports, APK hashes and method receipts as available. These records do not auto-expire. Report their measured size and the storage label. Require a zero exit and both device reports to claim success. A partial run or a later retry cannot replace an earlier result.
 
 ## Emulator matrix
 
@@ -100,7 +130,18 @@ Record the device model, Android version and ABI with the results in [issue #3](
 
 ### Release outputs
 
-`qa/inspect_release.py` checks the [release workflow](../.github/workflows/release.yml) outputs: per-ABI APKs contain exactly their ABI's engines, the universal APK all four, the Play bundle every ABI without the all-files permission, and signatures verify when signing secrets are configured.
+The [release workflow](../.github/workflows/release.yml) checks engine coverage, Play permissions and model packaging. For signed builds, it exports the public certificate from the configured signing alias before the build. The workflow compares it with [the pinned SHA-256](release-signer.sha256) of the public upload certificate from the [Pawncraft 1.0 (104) bundle](https://github.com/vidar808/pawncraft/issues/15) before starting Gradle. The inspector checks every APK against that certificate and runs strict JAR verification with a temporary public trust store for the bundle. This supports a self-signed upload certificate without modifying Java’s global trust store.
+
+For local verification, obtain the expected certificate independently of the APKs or bundle. For example, the signing owner can export it with `keytool -exportcert -keystore release.jks -alias "$KEY_ALIAS" -file release.der`. The verifier only needs the public DER file. Run the following commands from the repository root. An intentional key rotation or a separately signed fork needs its own reviewed fingerprint. Establish it from a known signing identity before updating the pin.
+
+```bash
+sha256sum --check qa/release-signer.sha256
+out=droidfish/DroidFishApp/build/outputs
+python3 qa/inspect_release.py --apk-dir "$out/apk/release" --bundle "$out"/bundle/play/*.aab \
+  --signed true --signer-cert release.der
+```
+
+Use `--signed false` for packaging checks alone. A successful upload signature check leaves Play app signing, certificate continuity with distributed builds and device upgrades as separate checks.
 
 ## Results and acceptance
 
@@ -130,17 +171,22 @@ The following suites each install the two APKs once. Each group starts its own i
 | Suite | Groups and case counts | Per group | Pytest | Runner |
 | --- | --- | ---: | ---: | ---: |
 | `android-gameplay-configuration` | White presets (6), Black presets (6), settings and strength (9) | 90 | 330 | 360 |
-| `android-connections` | Server list (3), connection checks (5), board recovery (4), pairing by code (6) | 180 | 780 | 810 |
-| `android-ui` | Board and animation (8), history and recovery (14), editing (9), headers (6), final mate line (1) | 120 | 660 | 690 |
-| `android-talkback` (opt-in) | Board, rotation and editing (1), fixed header result (1), opening book (1) | 120 | 420 | 450 |
+| `android-connections` | Server list (3), connection checks (5), board recovery (13), silent connections (4), force move and older servers (3), pairing by code (11) | 180 | 1140 | 1170 |
+| `android-ui` | Board, menus and animation (20), game library (9), backup (6), organization and batch actions (13), statistics (8), replay and move history (5), checkpoints (5), save ownership and warning layout (6), history and recovery (18), editing (9), headers (6), final mate line (1) | 120 | 1500 | 1530 |
+| `android-talkback` (opt-in) | Board, rotation, editing and save warning (2), rotation focus (4), fixed header result (1), opening book (1) | 120 | 540 | 570 |
+| `android-reliability` (opt-in) | Pairing (11), game library (9), backup (6) | 180 | 600 | 630 |
 
 Open `*.receipt.json` for the case list, APK hashes, serial, group timings and outcome. Configuration uses the prefix `android-configuration`. Each command appends to `*.instrumentation.txt` under its group name. The receipt and device JUnit file record the cases completed so far. A missing, repeated, skipped or failed method, an incomplete total or a deadline stops the suite. A partial receipt remains a failure even when the cases that finished passed. Keep failed artifacts and use a new output directory for any repeat.
 
 When adding or renaming a device test, update its group in `qa/android/test_capability_*.py` and the corresponding checks in `qa/system/test_android_groups.py`. The runner sends explicit method names to Android. Groups do not share a running activity or depend on state left by a previous group.
 
-`android-connections` runs the app’s server list, connection-test and pairing dialogs with temporary servers inside the emulator. The discovery tests use a dedicated QA service type. Keep this separate from `android-remote-gameplay`, which exercises the real engine. The installed-engine suite checks all three bundled engines and verifies that Rodent lists and loads a playing style.
+Before installing the APKs, the capability helper rejects an emulator whose focused window reports an application not responding. Keep the failed run and inspect the emulator before starting a new one. This check does not dismiss dialogs.
 
-`android-ui` checks accessible squares, keyboard navigation, the displayed animation frame and the final mate line. It also covers repeated moves across variations, scrolling and stale actions, editing and cancellation, unfinished positions, game recovery and failed PGN saves. The header cases cover mate, forced draws, editable results, cancellation and PGN round trips with annotations. See UX-02d for a compact display and spoken feedback check. For physical keyboard, process termination and file provider coverage see UX-02b, GAME-04 and DATA-02 in [the manual checks](manual-checks.md).
+The changed-port and same-name restart tests first wait up to ten seconds for a separate discovery session to resolve the retired port. That session stops before code entry. Pairing still has to find the old service and show the refresh message before the test announces a replacement. The fresh-service test has no preliminary discovery session.
+
+`android-connections` runs the app’s server list, connection-test and pairing dialogs with temporary servers inside the emulator. Pairing tests use a separate service type per case so other emulators and cached services cannot supply a different server. The restart case keeps a retired port advertised and announces the live replacement on the same host and service type after the app observes the refusal. A second restart reuses the service name. Android 14 and newer must pick up the change during the search. Older versions may show the manual pairing instructions. Other cases check cancellation and manual recovery when only a closed port is visible. Recovery cases close a real loopback socket during engine and human turns. They check move history, a saved engine option, both clocks, retry cancellation, a refused reconnect and the return to play after testing the connection on a rotated board. They also check toolbar bounds and a single move request across repeated taps, rotation, cancellation and connection loss. The computer clock must run while a move is pending. A ponder search must wait for the predicted move. The silence cases keep the socket open during a search. They check prompt, late and missing replies to PING and legacy `isready` probes, the accessible turn label, rotation, forcing a move and switching out of analysis. NET-05 still covers changes of physical network. The discovery tests use a dedicated QA service type. Keep this separate from `android-remote-gameplay`, which exercises the real engine. The installed-engine suite checks all three bundled engines and verifies that Rodent lists and loads a playing style.
+
+`android-ui` checks that the focus fallback waits for both window focus and the first frame, accessible squares, keyboard navigation and selection across a board rebuild, the displayed animation frame and the final mate line. Keyboard checks cover immediate navigation after Menu, switching drawers and returning to the original control with Back. It also covers repeated moves across variations, scrolling and stale actions, editing and cancellation, unfinished positions, saving and searching games, favorites, collections, tags, filter combinations, selected PGN export, batch edits and undo, filtered results by player, opening, opponent and color, database migration, confirmed deletion, PGN exchange, whole-library backup, restore and quota rollback, game history and checkpoints, game recovery, emergency copies, autosave warnings, retry and failed PGN saves. The header cases cover mate, forced draws, editable results, cancellation and PGN round trips with annotations. See UX-02d for a compact display and spoken feedback check. For physical keyboard, process termination and file provider coverage see UX-02b, GAME-04 and DATA-02 in [the manual checks](manual-checks.md).
 
 `android-books` runs `BookChooserTest` separately so its dialog transitions have their own results. It exercises keyboard selection, cancellation, missing and restored sources, the board warning after file loss, and invalid imports with a simulated document picker. Run it with `python qa/run.py --suite android-build --suite android-books --device emulator-5580 --strict`. It uses synthetic files and needs no account. Check a real provider and large text separately with BOOK-01a.
 
@@ -150,7 +196,11 @@ Actual TalkBack is opt-in because prepared emulators may not include it. On a di
 .venv-qa/bin/python qa/run.py --suite android-build --suite android-talkback --device emulator-5580 --strict
 ```
 
-The three cases use TalkBack touch exploration and double taps through Android’s input-filter test API. The first plays moves from both sides, rotates the board and editor, follows an annotated variation and opens Edit Game. The second opens Edit Headers and explores the score and explanation for a main line that ends in checkmate. The third opens Select Opening Book, activates ECO openings and checks the saved preference on return. The drawer shares the board window. The test waits for accessibility focus inside that drawer and checks that the intended row stays in place. A chooser must have its own focused window. After rotation, the test waits for the new window bounds to stay stable for 500 ms. A window change restarts that interval. Waiting never repeats the activation.
+All eight cases run with TalkBack enabled. The gesture checks use touch exploration and double taps through Android’s input-filter test API. The first plays moves from both sides, rotates the board and editor, follows an annotated variation and opens Edit Game. A second explores b1 and double taps Retry with an unsaved game in landscape and again in portrait. Two rotation cases check that a double tap still works without exploring the target again. One keeps e2 selected while exploring e4 on a flipped board with last-move highlighting off. The other returns from the clock menu, explores 1...c6, and checks that 1...e5 remains on the board until activation. A third case delivers window focus loss and return after the initial restore, simulates the service choosing a8, and checks that a double tap still activates 1...c6. A fourth rotation case explores 1...c6 and injects accessibility focus actions between immediate layout rebuilds. It checks that the newer square keeps focus. The header case explores the score and explanation for a main line that ends in checkmate. The book case opens Select Opening Book, activates ECO openings and checks the saved preference on return. The drawer shares the board window. The test waits for accessibility focus inside that drawer and checks that the intended row stays in place. A chooser must have its own focused window. After rotation, the test waits for the new window and board bounds to stay stable for 500 ms. The play and edit checks verify the active TalkBack node separately from the selected piece or palette tool. Waiting never repeats the activation.
+
+Run the TalkBack suite on one emulator at a time when checking gesture timing. Concurrent emulator runs have stretched the gap between taps beyond the Android double-tap interval. Keep the failing trace if that happens. After rotation, the test waits for the exact focused square at its new bounds before checking the board’s accessibility state. It does not touch the square again to restore focus.
+
+The gesture test listens for the end of the exploration interaction when it lifts the finger, then verifies the focused target again before activation. The trace includes the release delay and double-tap timing. Missing events fail the test.
 
 Search `android-talkback.instrumentation.txt` for `boardGesture=` to follow the window IDs, elapsed waits, explored targets and verified focus. The first number is Android uptime in milliseconds. A missing package is a coverage gap. The test restores accessibility settings on normal teardown. If an emulator or instrumentation process is killed, check its service settings before reuse. Verify spoken feedback and the experience of changing windows separately with UX-02c.
 

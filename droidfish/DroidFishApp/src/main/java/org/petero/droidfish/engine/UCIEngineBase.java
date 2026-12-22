@@ -18,6 +18,7 @@
 
 package org.petero.droidfish.engine;
 
+import org.petero.droidfish.OnlineAccess;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
@@ -51,7 +52,9 @@ public abstract class UCIEngineBase implements UCIEngine {
         else if (EngineUtil.isOpenExchangeEngine(engine))
             return new OpenExchangeEngine(engine, engineOptions.workDir, report);
         else if (EngineUtil.isNetEngine(engine))
-            return new NetworkEngine(engine, engineOptions, report);
+            return OnlineAccess.SERVERS.allowed()
+                    ? new NetworkEngine(engine, engineOptions, report)
+                    : new InternalStockFish(report, engineOptions.workDir);
         else if (EngineManifest.hasManifest(engine))
             return new ConfiguredEngine(engine, engineOptions.workDir, report);
         else

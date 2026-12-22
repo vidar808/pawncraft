@@ -11,6 +11,10 @@ import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[2]
 PACKAGE = "app.pawncraft"
+APK_PATHS = {
+    PACKAGE: "droidfish/DroidFishApp/build/outputs/apk/debug/DroidFishApp-debug.apk",
+    PACKAGE + ".test": "droidfish/DroidFishApp/build/outputs/apk/androidTest/debug/DroidFishApp-debug-androidTest.apk",
+}
 RUNNER = PACKAGE + ".test/org.petero.droidfish.DroidFishTestRunner"
 
 
@@ -24,8 +28,15 @@ def adb(*args, timeout=30, binary=False):
 
 
 def install():
-    paths = [ROOT / "droidfish/DroidFishApp/build/outputs/apk/debug/DroidFishApp-debug.apk",
-             ROOT / "droidfish/DroidFishApp/build/outputs/apk/androidTest/debug/DroidFishApp-debug-androidTest.apk"]
+    # A completed boot can still leave a system ANR dialog above every app.
+    # Check the focused window only. Never dismiss it or log the full dump.
+    windows = adb("shell", "dumpsys", "window")
+    assert windows.returncode == 0, "Cannot inspect emulator window focus"
+    for line in windows.stdout.splitlines():
+        if line.strip().startswith("mCurrentFocus=") and "Application Not Responding:" in line:
+            raise AssertionError("Emulator window reports an app is not responding. "
+                                 "Preserve diagnostics and check the disposable emulator.")
+    paths = [ROOT / path for path in APK_PATHS.values()]
     api = int(adb("shell", "getprop", "ro.build.version.sdk").stdout.strip() or 0)
     for path in paths:
         assert path.is_file(), f"Build current app/test APK first: {path}"
@@ -33,8 +44,10 @@ def install():
         p = adb("install", "-r", "-t", *(["-g"] if api >= 23 else []), str(path), timeout=90)
         assert p.returncode == 0 and "Success" in p.stdout, p.stdout + p.stderr
     # These tests create no real user state; only the selected disposable emulator.
-    p = adb("shell", "appops", "set", PACKAGE, "MANAGE_EXTERNAL_STORAGE", "allow")
-    assert p.returncode == 0, p.stderr
+    # Android 6–10 use the runtime grants above. All-files access starts at API 30.
+    if api >= 30:
+        p = adb("shell", "appops", "set", PACKAGE, "MANAGE_EXTERNAL_STORAGE", "allow")
+        assert p.returncode == 0, p.stderr
     adb("shell", "input", "keyevent", "KEYCODE_WAKEUP")
     adb("shell", "wm", "dismiss-keyguard")
     return paths

@@ -51,7 +51,8 @@ public class NetworkEnginePingTest {
 
         File config = folder.newFile("engine");
         try (OutputStream os = new FileOutputStream(config)) {
-            os.write(("NETE\n127.0.0.1\n" + server.getLocalPort() + "\nnotls\nsecret\n\ntoken\n" +
+            os.write(("NETE\n127.0.0.1\n" + server.getLocalPort() + "\ntls\nsecret\n" +
+                      FakeChessServer.fingerprint("server") + "\ntoken\n" +
                       "\n\n\n\n\n\n" + (oneEnginePerPort ? "" : "Dragon") + "\n\n").getBytes());
         }
         Context context = mock(Context.class);
@@ -78,7 +79,8 @@ public class NetworkEnginePingTest {
     }
 
     private void runServer() {
-        try (Socket s = server.accept();
+        try (Socket socket = server.accept();
+             Socket s = FakeChessServer.startTls(socket, "server");
              BufferedReader in = new BufferedReader(new InputStreamReader(s.getInputStream()))) {
             OutputStream out = s.getOutputStream();
             out.write((greeting + "\n").getBytes());
@@ -103,6 +105,8 @@ public class NetworkEnginePingTest {
                     out.write((reply + "\n").getBytes());
             }
         } catch (IOException ignore) {
+        } catch (Exception e) {
+            errors.add(e.toString());
         }
     }
 

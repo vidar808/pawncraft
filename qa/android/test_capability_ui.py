@@ -6,14 +6,85 @@ from qa.android.capability_support import grouped_instrumentation
 GROUP_TIMEOUT = 120
 GROUPS = {
     "board": {
+        "view.ExplorationRestoreTest": ["fallbackRequiresFirstFrameAndWindowFocus"],
         "BoardAccessibilityTest": [
             "squaresSelectionLegalMovesAndFlip", "keyboardMovesFollowBothOrientations",
             "illegalMoveIsRejectedByController", "engineTurnHasNoMoveActions",
             "oneTouchAndPromotionUseExistingMoveFlow", "firstLayoutAndResizeExposeBoundsBeforeDraw",
-            "captureAndMateAreAnnounced",
+            "captureAndMateAreAnnounced", "keyboardCursorAndSelectionSurviveBoardRebuild",
+        ],
+        "BoardNavigationTest": [
+            "tabExitsAndReturnsToTheSameSquare", "selectionAndKeyboardMoveSurviveRebuildOnBothFlips",
+            "hardwareMenuStillOpensAndClosesWithoutMoving", "immediateArrowAfterMenuNavigatesTheDrawerOnly",
+            "switchingFromGameActionsToMenuReturnsToBlackClock", "bothClockMenusAcceptKeyboardAndReturnFocus",
+            "menuInterruptsGameActionsBeforeFirstFrame",
+            "editorPaletteAndMenuReturnToTheirStartingControls", "quickPlayAndModeCancelReturnToKeyboardTrigger",
+            "rebuildDoesNotMoveControlFocusBackToBoard",
         ],
         "BoardAnimationTest": ["completedMoveHasNoStaleAnimationFrame"],
     },
+    "library": {
+        "GameLibraryTest": [
+            "tabVisitsLibraryActionsAndLeavesTheGameList",
+            "shortLibraryScrollsActionsWithoutLosingCancelOrGames",
+            "filesAndStorageRespectLibraryAndKeepSearch",
+            "searchFavoriteAndConfirmDeletion", "saveOpenAndClearHistoryIndependently",
+            "byteLimitAndHeaderlessGameSurviveReopen", "failedCheckpointRefusesLibraryOpen",
+            "rejectBadBatchAndOverflowWithoutEviction", "importAndExportSelectedGameThroughDocuments",
+        ],
+    },
+    "backup": {
+        "LibraryBackupTest": [
+            "mergeKeepsExistingGamesAndBothSetsOfFavorites", "invalidOrInterruptedBackupRollsBackGamesAndStars",
+            "fullLibraryRoundTripAndCapacityRollback", "filteredBackupAndConfirmedRestoreThroughDocuments",
+            "pickerCancellationAndWrongFileKeepLibrary", "emptyLibraryAndPartialExportFailWithoutChangingSource",
+        ],
+    },
+    "organization": {
+        "LibraryOrganizationTest": [
+            "upgradeKeepsOriginalGameIdBytesAndFavorite",
+            "normalizeNamesEnforceLimitsAndKeepSharedMemberships",
+            "restoreBothFormatsAndMergeDuplicateMemberships",
+            "conflictsAndDamageRollBackNewGamesAndMemberships",
+            "organizeCancelFilterAndResetOnBoard",
+        ],
+        "LibraryBulkTest": [
+            "addRemoveAndUndoPersistWithoutChangingGames",
+            "failedEditsRollBackAndStaleUndoCannotOverwriteChanges",
+            "fullLibraryUndoIsLocalAndAConflictingMergeInvalidatesIt",
+            "upgradeFromOrganizedLibraryPreservesMemberships",
+            "exportSelectedInOrderWithHeadersAndRejectMissingIds",
+            "filteredSelectionCancelEditAndUndoOnBoard",
+            "selectedDocumentExportsOnlyMatchesAndProtectsExistingFile",
+            "canceledPickerAndSelectionLeaveGamesUnchanged",
+        ],
+    },
+    "statistics": {"LibraryStatsTest": [
+        "declaredOpeningOverridesBookAndFallbackUsesMainLineOnly",
+        "switchPlayerAndBreakdownWithinSearchPreservingBoardAndUndo",
+        "respectFavoritesCollectionTagAndResultTogether",
+        "unfinishedOnlyAndNoMatchesDoNotClaimZeroPercent",
+        "drillIntoOverviewOpeningAndBlackWins",
+        "reviewAnnotatedGameAndReturnThroughOpponentAndColor",
+        "unavailableGameLeavesReportAndBoardIntact",
+        "cancelWhileQueuedKeepsLibraryOpen",
+    ]},
+    "replay": {"LibraryStatsTest": [
+        "replayBranchesCommentsAndReturnToFilteredReport",
+        "replayNoMovesAndBlackToMoveFromCustomStart",
+        "replayPanesReflowOnRepeatedResize", "jumpThroughNotesAndNestedAlternatives",
+        "scrollWithoutMovingThenJumpToLateGameAndBack",
+    ]},
+    "checkpoints": {"GameHistoryTest": [
+        "newGameRestoreCancelAndReturnToOutgoingBoard", "annotationAndDeletedBranchCanBeRecovered",
+        "failedImportAndStaleRestoreDoNotReplaceTheBoard", "damagedCopyAndClearHistoryLeaveBoardAlone",
+        "discardVariationsKeepsABeforeMoveCheckpoint",
+    ]},
+    "save-ownership": {"GameRecoveryTest": [
+        "delayedFailureBelongsToPausedBoard", "overlappingBoardSuccessDoesNotEraseFailure",
+        "recreatedBoardKeepsFailedSaveAcrossLayoutRebuild", "replacementInvalidatesBackgroundRetry",
+        "landscapeWarningsLeaveBothHomeRanksPlayable", "portraitWarningsLeaveTurnAndToolbarReachable",
+    ]},
     "history-recovery": {
         "MoveHistoryTest": [
             "browseAndActivateRepeatedMovesInDifferentBranches", "tabReturnsAndRebuildKeepsUnplayedCursor",
@@ -23,7 +94,9 @@ GROUPS = {
         "GameContinuityTest": ["editorRecreationKeepsInvalidDraftAndTool"],
         "GameRecoveryTest": [
             "pausedRestorePreservesExactElapsedTime", "laterReplySupersedesOnlyItsOwnSnapshot",
-            "missingOrTruncatedCacheFallsBackToLastGoodPause",
+            "failedCommitRecoversReplyAndRetrySupersedesStaleCopy",
+            "failedBothWritesAndCorruptCopyKeepPreviousGame", "warningOffersRetryOnTheLiveBoard",
+            "missingOrTruncatedCacheFallsBackToLastGoodPause", "longAnnotatedBranchSurvivesUnavailableCache",
         ],
         "PgnRecoveryTest": [
             "canceledPickersDoNotChangeFileGameOrSaveHash", "wholeFilePickerExportsBothGamesAndKeepsDraft",

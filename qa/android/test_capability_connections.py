@@ -11,16 +11,32 @@ GROUPS = {
         "deletingAServerRemovesItsEngines",
     ]},
     "connection": {"ConnectionTestTest": [
-        "workingServerAfterPairing", "rejectedTokenAsksToPairAgain", "stoppedServerCanBeTestedAgain",
+        "workingServerAfterPairing", "loginWithoutTlsAsksToPairAgain", "rejectedTokenAsksToPairAgain", "stoppedServerCanBeTestedAgain",
         "certificateIsConfirmedBeforeTheTokenIsSent", "firstCertificateIsShownBeforeTheTest",
     ]},
     "recovery": {"ConnectionTestTest": [
         "importedConnectionIsTestedThenUsed", "pairedEngineIsNotUsedUnlessChosen",
         "repeatedFailureKeepsItsMessage", "failedGameLeadsToTheTestAndResumes",
+        "interruptedTurnResumesFromSamePosition", "disconnectWhileThinkingKeepsPlayersMove",
+        "interruptedTurnCanBeResumedAfterLastRetry", "refusalDuringRetryKeepsSpecificAdvice",
+        "changingModeCancelsThePendingRetry", "forceMoveOnceUntilReplyAcrossRotation",
+        "forceMoveWaitsForPonderHit",
+        "replacingForcedSearchIgnoresItsReply", "droppedForcedSearchReturnsToNormalPlay",
+    ]},
+    "silence": {"ConnectionTestTest": [
+        "silentSocketChecksBeforeRetrying", "latePongRestoresSameSearch",
+        "promptPongKeepsThinking", "leavingAnalysisClearsConnectionCheck",
+    ]},
+    "probes": {"ConnectionTestTest": [
+        "forceMoveKeepsCheckUntilContact", "promptAndLateReadyokKeepSameSearch",
+        "unansweredProbeSurvivesRotationAndRetries",
     ]},
     "pairing": {"PairByCodeTest": [
         "codeLeadsFromTheBoardToAnEngineThatPlays", "wrongCodeCanBeCorrected", "codeNeedsSixDigits",
         "serverWithoutACodeSaysSo", "serverIsFoundOnTheNetwork", "noServerOnTheNetworkAsksForTheAddress",
+        "serverChangesPortDuringDiscovery", "restartKeepsServiceName",
+        "retiredPortOffersManualPairing",
+        "cancellingDiscoveryIgnoresLaterAnnouncements", "closingSettingsStopsPairing",
     ]},
 }
 
