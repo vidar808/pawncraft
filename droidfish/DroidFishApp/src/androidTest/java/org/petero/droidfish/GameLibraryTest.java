@@ -11,6 +11,7 @@ import android.os.SystemClock;
 import android.util.TypedValue;
 import android.view.KeyEvent;
 import android.view.View;
+import android.view.ViewTreeObserver;
 import android.widget.ArrayAdapter;
 import android.widget.LinearLayout;
 import android.widget.ListView;
@@ -143,16 +144,21 @@ public class GameLibraryTest extends BoardTestFixture {
         };
     }
 
+    private View lastTabStop;
+
     private void tapSearch() throws TimeoutException {
         // Let the dialog settle before aiming at the editor.
         automation.waitForIdle(250, 5000);
         onView(withId(R.id.library_search)).inRoot(isDialog())
                 .check(traceFocus("before tap", isCompletelyDisplayed()))
                 .perform(click())
-                .check(traceFocus("after tap", hasFocus()));
+                .check((view, error) -> {
+                    traceFocus("after tap", hasFocus()).check(view, error);
+                    lastTabStop = view;
+                });
     }
 
-    private void tabTo(int id, boolean reverse) {
+    private void sendTab(boolean reverse) {
         long now = SystemClock.uptimeMillis();
         // Send the full Shift chord when leaving an editor with an active input method.
         int shift = reverse ? KeyEvent.META_SHIFT_ON | KeyEvent.META_SHIFT_LEFT_ON : 0;
@@ -166,9 +172,43 @@ public class GameLibraryTest extends BoardTestFixture {
             if (reverse) instrumentation.sendKeySync(new KeyEvent(now, SystemClock.uptimeMillis(),
                     KeyEvent.ACTION_UP, KeyEvent.KEYCODE_SHIFT_LEFT, 0));
         }
-        instrumentation.waitForIdleSync();
-        TestWindows.retry(() -> onView(withId(id)).inRoot(isDialog())
-                .check(traceFocus(reverse ? "Shift+Tab" : "Tab", hasFocus())));
+    }
+
+    // An idle main queue can precede the IME returning Tab to the dialog.
+    // Observe the transition and the settled window without repeating the key.
+    private void tabTo(int id, boolean reverse) throws InterruptedException {
+        View source = lastTabStop;
+        CountDownLatch moved = new CountDownLatch(1);
+        View[] first = new View[1];
+        ViewTreeObserver.OnGlobalFocusChangeListener listener = (old, next) -> {
+            if (next == null || next == source) return;
+            if (first[0] == null) first[0] = next;
+            if (next.getId() == id) moved.countDown();
+        };
+        instrumentation.runOnMainSync(() ->
+                source.getViewTreeObserver().addOnGlobalFocusChangeListener(listener));
+        long start = SystemClock.uptimeMillis();
+        boolean observed;
+        try {
+            sendTab(reverse);
+            observed = moved.await(2, TimeUnit.SECONDS);
+        } finally {
+            instrumentation.runOnMainSync(() ->
+                    source.getViewTreeObserver().removeOnGlobalFocusChangeListener(listener));
+        }
+        String phase = (reverse ? "Shift+Tab" : "Tab") + " from=" + focusName(source)
+                + " first=" + focusName(first[0]) + " elapsedMs=" + (SystemClock.uptimeMillis() - start);
+        TestWindows.retry(() -> onView(withId(id)).inRoot(TestWindows.focusedDialog())
+                .check((view, error) -> {
+                    traceFocus(phase, hasFocus()).check(view, error);
+                    assertTrue(phase, observed);
+                    // GameLibrary.tabOrder selects the header row before it focuses
+                    // Stats at pre-draw. ListView can first focus its Select button.
+                    boolean headerRestore = source.getId() == R.id.library_games
+                            && id == R.id.library_stats && first[0].getId() == R.id.library_select;
+                    if (!headerRestore) assertSame(phase, view, first[0]);
+                    lastTabStop = view;
+                }));
     }
 
     @Test public void tabVisitsLibraryActionsAndLeavesTheGameList() throws Exception {
