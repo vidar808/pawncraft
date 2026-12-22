@@ -3,6 +3,7 @@ package org.petero.droidfish;
 import android.app.Activity;
 import android.app.Instrumentation;
 import android.content.Intent;
+import android.content.res.Configuration;
 import android.content.res.Resources;
 import android.net.Uri;
 import android.os.Bundle;
@@ -10,6 +11,7 @@ import android.os.SystemClock;
 import android.util.TypedValue;
 import android.view.KeyEvent;
 import android.view.View;
+import android.widget.ArrayAdapter;
 import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.TextView;
@@ -215,7 +217,38 @@ public class GameLibraryTest extends BoardTestFixture {
         }
     }
 
+    // Exercise the open dialog across size changes without rotating the shared test device.
+    private void checkLibraryResize() {
+        LibraryLayout panel = (LibraryLayout) activity.getLayoutInflater().inflate(R.layout.game_library, null);
+        ListView list = panel.findViewById(R.id.library_games);
+        View actions = activity.getLayoutInflater().inflate(R.layout.library_actions, list, false);
+        actions.findViewById(R.id.library_empty).setVisibility(View.GONE);
+        list.addHeaderView(actions);
+        list.setAdapter(new ArrayAdapter<>(activity, android.R.layout.simple_list_item_1,
+                new String[]{"Ada – Céline   1/2-1/2\nClub · ????.??.??\ne4 c5 d4 --\nB20 Sicilian Defense"}));
+        LibrarySearch query = panel.findViewById(R.id.library_search);
+        query.setText("sicilian celine");
+        Configuration config = new Configuration(panel.getResources().getConfiguration());
+        float density = panel.getResources().getDisplayMetrics().density;
+        for (boolean wide : new boolean[]{false, true, false, true}) {
+            config.orientation = wide ? Configuration.ORIENTATION_LANDSCAPE : Configuration.ORIENTATION_PORTRAIT;
+            config.screenWidthDp = wide ? 520 : 320;
+            config.screenHeightDp = wide ? 296 : 520;
+            panel.arrange(config);
+            int width = Math.round((wide ? 488 : 288) * density);
+            int height = Math.round((wide ? 184 : 420) * density);
+            panel.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY));
+            panel.layout(0, 0, width, height);
+            assertEquals("sicilian celine", query.getText().toString());
+            assertEquals(wide ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL, panel.getOrientation());
+            assertEquals(2, list.getChildCount());
+            assertTrue("First result clipped", list.getChildAt(1).getBottom() <= list.getHeight());
+        }
+    }
+
     @Test public void shortLibraryScrollsActionsWithoutLosingCancelOrGames() throws Exception {
+        main(this::checkLibraryResize);
         try (LibraryStore db = store()) {
             assertEquals(2, db.add(A + "\n" + B));
         }

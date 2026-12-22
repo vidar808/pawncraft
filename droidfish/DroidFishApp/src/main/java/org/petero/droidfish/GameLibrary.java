@@ -4,7 +4,6 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
-import android.content.res.Configuration;
 import android.graphics.Rect;
 import android.database.sqlite.SQLiteException;
 import android.net.Uri;
@@ -13,10 +12,8 @@ import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.KeyEvent;
 import android.view.View;
-import android.view.ViewGroup;
 import android.widget.ArrayAdapter;
 import android.widget.CheckBox;
-import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -131,7 +128,7 @@ final class GameLibrary {
     }
 
     private void showList(LibraryStore.Index index) {
-        View view = board.getLayoutInflater().inflate(R.layout.game_library, null);
+        LibraryLayout view = (LibraryLayout) board.getLayoutInflater().inflate(R.layout.game_library, null);
         // Keep search and Cancel accessible while controls and games share one scroll range.
         // A separate empty view would hide the actions when the last match disappears.
         ListView list = view.findViewById(R.id.library_games);
@@ -196,24 +193,13 @@ final class GameLibrary {
         filter.run();
         ViewCompat.setAccessibilityPaneTitle(view, board.getString(R.string.game_library));
         ViewCompat.setAccessibilityHeading(view.findViewById(R.id.library_title), true);
-        // Share the title row with search on wide, short displays to leave room for games.
-        Configuration config = board.getResources().getConfiguration();
-        boolean wide = config.orientation == Configuration.ORIENTATION_LANDSCAPE && config.screenWidthDp >= 540;
-        if (wide) {
-            LinearLayout header = view.findViewById(R.id.library_header);
-            header.setOrientation(LinearLayout.HORIZONTAL);
-            for (int i = 0; i < header.getChildCount(); i++)
-                header.getChildAt(i).setLayoutParams(new LinearLayout.LayoutParams(
-                        0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        }
         AlertDialog dialog = new AlertDialog.Builder(board).setView(view)
                 .setNegativeButton(R.string.cancel, null)
                 .setPositiveButton(R.string.library_save, (d, i) -> {
                     String pgn = board.ctrl.libraryPgn();
                     submit(R.string.library_invalid, store -> added(store.add(pgn)));
                 }).show();
-        if (wide) dialog.getWindow().setLayout(ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT);
+        view.sizeForWindow(dialog.getWindow());
         tabOrder(dialog, query, stars, actions, list, items);
         view.findViewById(R.id.library_files).setOnClickListener(v -> files(dialog, emptyLibrary, usage));
         actions.findViewById(R.id.library_import).setOnClickListener(v -> {
