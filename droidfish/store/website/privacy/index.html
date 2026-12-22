@@ -11,7 +11,7 @@
 <a class="skip" href="#main">Skip to content</a>
 <header><a href="/">Pawncraft</a></header>
 <main id="main">
-<p class="meta">Android · <strong>app.pawncraft</strong><br>Revised 21 December 2026</p>
+<p class="meta">Android · <strong>app.pawncraft</strong><br>Revised 22 December 2026 (UTC)</p>
 <h1>Pawncraft Privacy Policy</h1>
 <div class="summary"><strong>You can play offline without a Pawncraft account.</strong> Local games, bundled engines and offline opening study run on your device. Online opening searches and remote engines send chess information to the services you select.</div>
 <p>This policy covers the Android app and pawncraft.spacetosurf.com, maintained by the <a href="https://github.com/vidar808/pawncraft">Pawncraft project</a>. For <a href="#contact">privacy questions</a>, contact the maintainers.</p>
@@ -28,16 +28,16 @@
 
 <h2 id="backup">Games and backups</h2>
 <p>Pawncraft saves positions, moves, comments, game history, opening books, cached results, training progress and settings on your device. Game files can contain player names and other personal details.</p>
-<p><strong>In version 1.1, the game library stays out of Android’s automatic backups and device transfers.</strong> Before changing phones or clearing storage, open <strong>Game library → Files → Back up all</strong>. This saves every game, even those hidden by filters, with its annotations, collections, tags and favorites. Choose <strong>Restore backup</strong> to merge the saved games into your library and keep existing games.</p>
+<p><strong>In version 1.1, Pawncraft keeps the game library in private storage that Android excludes from automatic backup and device transfer.</strong> Before changing phones or clearing storage, open <strong>Game library → Files → Back up all</strong>. This saves every game, even those hidden by filters, with its annotations, collections, tags and favorites. Choose <strong>Restore backup</strong> to merge the saved games into your library and keep existing games.</p>
 <p><strong>The .pcgames backup is unencrypted.</strong> Choose a private location. Android’s file picker lets you use a local folder or a storage provider, which may upload or sync the file. When you export a game or share a file, the app or person you choose receives its contents.</p>
-<p>Android backup is separate. With backup enabled, version 1.1 allows cloud backup of game and position files in the app’s PGN and EPD folders. On Android 9 and later, settings including a saved Lichess token can also be backed up with client-side encryption. On Android 12 and later, the app requires encryption capability for cloud backup and allows direct transfer of settings and other eligible files to a new device. Version 1.1 keeps its private remote engine profiles outside automatic backup.</p>
+<p>Files in the app’s PGN and EPD folders are separate from the private game library. With Android backup enabled, version 1.1 allows cloud backup of those game and position files. On Android 9 and later, settings including a saved Lichess token can also be backed up with client-side encryption. On Android 12 and later, the app requires encryption capability for cloud backup and allows direct transfer of settings and other eligible files to a new device. Version 1.1 keeps its private remote engine profiles outside automatic backup.</p>
 <p>Version 1.0 allowed Android’s default backup rules, which may include additional files and settings. Check your device and backup provider’s controls for existing copies.</p>
 
 <h2 id="access">Age and online access</h2>
-<p>In Google Play version 1.1 (106), anyone can play offline. The first time you ask to use online openings or remote engines, Pawncraft asks your age on this device. You can cancel and keep playing. The app does not save or send the age you enter.</p>
-<p>If you are under 18, both features stay off. The app saves only when it can ask again, 365 days later. Adults can allow each service separately after seeing what it sends. The app stores these choices outside Android backup. Saved credentials from an older version do not grant permission.</p>
-<p>Permissions apply to the current Android user. On a shared device, choose <strong>Settings → Turn off online access</strong> before handing it to a child. This stops both services and leaves saved tokens, server profiles and games in place. Earlier Play builds and direct downloads do not have this age check.</p>
-<p>The Pawncraft team does not operate a game server or relay for app users and receives no automatic reports from the app. You choose which services to use.</p>
+<p>In Google Play version 1.1 (106), anyone can play offline. When you ask to enable online openings or remote engines and no permission is saved, Pawncraft checks your age on this device. You can cancel and keep playing. The app does not save or send the age you enter.</p>
+<p>If you are under 18, both features stay off. For this check, the app stores a date 365 days later when it can ask again. Adults can allow each service separately after seeing what it sends. A new decision replaces the previous record. You can remove permissions by turning off online access. Clearing app data or uninstalling the app also removes the record. Android backup excludes this record. Saved credentials from an older version do not grant permission.</p>
+<p>Permissions apply to the current Android user. On a shared device, choose <strong>Settings → Turn off online access</strong> before handing it to a child. This stops both services and leaves saved tokens, server profiles and games in place. If you need to remove a saved Lichess token, clear it in Opening Book Settings before turning off access. You can also revoke it directly at Lichess. Earlier Play builds and direct downloads do not have this age check.</p>
+<p>The Pawncraft team does not run a chess server or relay for app users. The app does not automatically send the team your games, engine traffic or diagnostic reports. You choose which services to use.</p>
 
 <h2 id="online">Online opening searches</h2>
 <p>When you choose a Lichess source or enable its online book, Pawncraft requests moves and statistics from explorer.lichess.org over HTTPS. As the position changes, the app can send new requests automatically when it needs fresh results.</p>
@@ -46,7 +46,7 @@
 
 <h2 id="remote">Remote engines and pairing</h2>
 <p>Local discovery looks for nearby chess servers and reads their names and addresses. When you pair, test a connection or use a remote engine, Pawncraft contacts the server or relay you choose. Saved profiles can include addresses, certificate fingerprints and credentials. Keep pairing codes, QR codes and connection files private.</p>
-<p>The server can receive login information, board positions, moves, engine commands and settings. Server and relay operators can see connection details such as your IP address and may keep logs. A relay receives a session identifier before any encrypted engine connection starts. Build 106 requires TLS for server sign-in. Plain TCP can expose chess traffic and, on older builds, credentials. Use a trusted server with TLS and a verified certificate fingerprint.</p>
+<p>A connection test can send login information to the server. During play and analysis, the server can also receive board positions, moves, engine commands and settings. Server and relay operators can see connection details such as your IP address and may keep logs. A relay receives a session identifier in plain text before any encrypted engine connection starts. Build 106 requires an encrypted TLS connection for sign-in with a token or pre-shared key. Plain TCP can expose chess traffic and, on older builds, credentials. Use a trusted server with TLS and a verified certificate fingerprint.</p>
 <p>Disconnect or select a bundled engine to stop remote analysis. Separately installed engines also receive positions and options for analysis. Each operator or provider controls how long it keeps the information it receives.</p>
 
 <h2 id="services">Camera and other device services</h2>
@@ -59,11 +59,12 @@
 <p>Pawncraft includes no advertising, behavioral tracking or analytics uploader. Google Play and Android may separately process installation, account, device, app protection and diagnostic information under their settings and <a href="https://policies.google.com/privacy">Google’s privacy policy</a>.</p>
 
 <h2 id="delete">Diagnostics and deletion</h2>
-<p>Pawncraft saves crash details locally for display on restart. Connection logs may include addresses, chess information and connection details. The network log rotates at about 1 MB and keeps one previous file. Review reports and logs before sharing them with anyone.</p>
+<p>Pawncraft saves crash details locally for display on restart. Connection logs may include addresses, chess information and connection details. The network log rotates at about 1 MB and keeps one previous file. Pawncraft does not automatically upload these reports or logs. If you choose to share them, review the contents first. Your chosen recipient will receive the information you send.</p>
 <p>Local games and settings remain until you remove or replace them, clear app storage or uninstall Pawncraft. Caches and logs may expire or be overwritten sooner. Clearing storage or uninstalling can erase your library. Delete exported files and cloud copies separately. Contact recipients and service operators about copies they keep. Remove stored credentials and revoke tokens with the service that issued them.</p>
 
 <h2>This website</h2>
 <p>This static site uses no advertising, analytics scripts, embedded trackers, external fonts or contact forms. Hosting and Cloudflare delivery and security services can process IP addresses, requested URLs, timestamps, browser details and referrers to deliver and protect the site. Cloudflare may use security cookies. See <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare’s privacy policy</a>.</p>
+<p>We use Google Search Console to see how often pages appear in search results, which searches lead to the site and how often people click. This reporting uses Google’s search data and adds no tracking code to the website.</p>
 <p>The origin server rotates logs daily and keeps up to 14 rotated archives plus the current log. Security incidents may require keeping relevant records longer. Infrastructure providers have their own retention policies.</p>
 
 <h2 id="contact">Questions and requests</h2>
