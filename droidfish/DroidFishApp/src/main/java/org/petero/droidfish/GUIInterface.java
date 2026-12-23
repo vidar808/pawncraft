@@ -49,7 +49,7 @@ public interface GUIInterface {
         public boolean reconnectStopped;
 
         boolean hasEngineNotice() {
-            return moveRequested || checkingConnection || reconnectAttempt > 0 || reconnectStopped;
+            return thinking || moveRequested || checkingConnection || reconnectAttempt > 0 || reconnectStopped;
         }
     }
 

@@ -624,6 +624,10 @@ public class DroidComputerPlayer {
 
     /** Return type of search the engine is currently requested to perform. */
     public final synchronized SearchType getSearchType() {
+        // Choosing a move starts with the book lookup. Its worker can continue
+        // into engine search without a second turn update on the UI thread.
+        if (pendingBookRequest != null)
+            return SearchType.SEARCH;
         if (searchRequest == null)
             return SearchType.NONE;
         if (searchRequest.isAnalyze)

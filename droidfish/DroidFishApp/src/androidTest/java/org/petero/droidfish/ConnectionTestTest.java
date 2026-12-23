@@ -420,6 +420,10 @@ public class ConnectionTestTest {
         return lines;
     }
 
+    private String blackThinking(DroidFish app) {
+        return app.getString(R.string.thinking, app.getString(R.string.black));
+    }
+
     private String turn(DroidFish app) {
         return textOnBoard(app, R.id.status);
     }
@@ -434,7 +438,7 @@ public class ConnectionTestTest {
     private void awaitRetry(DroidFish app) throws Exception {
         String expected = app.getString(R.string.conn_reconnecting, 1, 3);
         await("first reconnect", 20, () -> turn(app).contains(expected));
-        assertFalse(turn(app).contains(app.getString(R.string.thinking)));
+        assertFalse(turn(app).contains(blackThinking(app)));
     }
 
     private void awaitReply(DroidFish app, String... moves) throws Exception {
@@ -483,14 +487,14 @@ public class ConnectionTestTest {
         DroidFish app = timedGame(0);
         play(app, "g1f3");
         await("search heartbeat", 30, () -> !commands("PING").isEmpty());
-        assertTrue(turn(app).contains(app.getString(R.string.thinking)));
+        assertTrue(turn(app).contains(blackThinking(app)));
         return app;
     }
 
     private void awaitCheck(DroidFish app) throws Exception {
         await("checking before timeout", 6, () -> turn(app).contains(app.getString(R.string.conn_checking)));
         String text = turn(app);
-        assertFalse(text.contains(app.getString(R.string.thinking)));
+        assertFalse(text.contains(blackThinking(app)));
         assertFalse(text.contains(app.getString(R.string.analyzing)));
         assertEquals(1, commands("go ").size());
         instrumentation.runOnMainSync(() -> {
@@ -555,6 +559,8 @@ public class ConnectionTestTest {
         play(app, "g1f3");
         await("active search", 10, server::hasHeldSearch);
         assertTrue(commands("stop").isEmpty());
+        assertTrue(turn(app).endsWith(blackThinking(app)));
+        instrumentation.runOnMainSync(() -> assertTrue(app.findViewById(R.id.moveProgress).isShown()));
         List<Rect> before = boardControls(app);
         instrumentation.runOnMainSync(() -> {
             UIAction force = app.actionFactory.getAction("forceMove");
@@ -570,10 +576,13 @@ public class ConnectionTestTest {
     private void assertMoveRequested(DroidFish app) {
         String text = turn(app);
         assertTrue(text, text.contains(app.getString(R.string.move_requested)));
-        assertFalse(text.contains(app.getString(R.string.thinking)));
+        assertFalse(text.contains(blackThinking(app)));
         assertFalse(text.contains(app.getString(R.string.conn_checking)));
-        instrumentation.runOnMainSync(() -> assertEquals(View.ACCESSIBILITY_LIVE_REGION_POLITE,
-                app.findViewById(R.id.status).getAccessibilityLiveRegion()));
+        instrumentation.runOnMainSync(() -> {
+            assertFalse(app.findViewById(R.id.moveProgress).isShown());
+            assertEquals(View.ACCESSIBILITY_LIVE_REGION_POLITE,
+                    app.findViewById(R.id.status).getAccessibilityLiveRegion());
+        });
     }
 
     @Test public void forceMoveOnceUntilReplyAcrossRotation() throws Exception {
@@ -622,7 +631,7 @@ public class ConnectionTestTest {
             app.ctrl.setGameMode(new GameMode(GameMode.PLAYER_WHITE));
             app.ctrl.stopSearch();
         });
-        assertTrue(turn(app).contains(app.getString(R.string.thinking)));
+        assertTrue(turn(app).contains(blackThinking(app)));
         assertFalse(turn(app).contains(app.getString(R.string.move_requested)));
         server.sendToHeldSearch("bestmove b8c6");
         awaitReply(app, "g1f3", "g8f6");
@@ -668,7 +677,7 @@ public class ConnectionTestTest {
 
     private void finishSameSearch(DroidFish app) throws Exception {
         await("still thinking on the original connection", 5,
-                () -> turn(app).contains(app.getString(R.string.thinking)));
+                () -> turn(app).contains(blackThinking(app)));
         assertFalse(turn(app).contains(app.getString(R.string.conn_checking)));
         server.sendToHeldSearch("bestmove g8f6");
         awaitReply(app, "g1f3", "g8f6");
@@ -685,7 +694,7 @@ public class ConnectionTestTest {
         // Stay in the same search beyond the notice delay and a watchdog tick.
         long until = SystemClock.uptimeMillis() + 3500;
         while (SystemClock.uptimeMillis() < until) {
-            assertTrue(turn(app).contains(app.getString(R.string.thinking)));
+            assertTrue(turn(app).contains(blackThinking(app)));
             SystemClock.sleep(100);
         }
     }
@@ -697,7 +706,7 @@ public class ConnectionTestTest {
         play(app, "g1f3");
         await("probe after successful trial", 30, () -> server.searchProbes == 2);
         assertTrue(commands("PING").isEmpty());
-        assertTrue(turn(app).contains(app.getString(R.string.thinking)));
+        assertTrue(turn(app).contains(blackThinking(app)));
         return app;
     }
 
@@ -764,7 +773,7 @@ public class ConnectionTestTest {
                 () -> turn(app).contains(app.getString(R.string.conn_stopped)));
         assertEquals(4, commands("go ").size());
         assertEquals(Arrays.asList(TextIO.startPosFEN, "g1f3"), app.ctrl.getExplorerLine());
-        assertFalse(turn(app).contains(app.getString(R.string.thinking)));
+        assertFalse(turn(app).contains(blackThinking(app)));
         onView(withId(R.id.testEngineConnection)).check(matches(isCompletelyDisplayed()));
         assertEquals(before, boardControls(app));
         onRotatedBoard(app, () -> resumeOnRotatedBoard(app));

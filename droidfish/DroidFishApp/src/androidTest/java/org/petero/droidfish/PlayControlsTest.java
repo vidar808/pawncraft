@@ -11,6 +11,7 @@ import android.widget.RadioButton;
 import android.widget.TextView;
 
 import org.junit.Test;
+import org.petero.droidfish.gamelogic.Game;
 import org.petero.droidfish.gamelogic.TextIO;
 import org.petero.droidfish.view.MoveListView;
 
@@ -62,6 +63,61 @@ public class PlayControlsTest extends BoardTestFixture {
             assertTrue(mode.getText().toString().contains(activity.getString(R.string.edit_replay_game)));
             assertEquals(View.GONE, activity.findViewById(R.id.title_text).getVisibility());
         });
+    }
+
+    @Test public void thinkingBelongsOnlyToTheComputerMoveAndSurvivesRotation() {
+        main(() -> {
+            for (boolean white : new boolean[]{true, false}) {
+                GUIInterface.GameStatus search = new GUIInterface.GameStatus();
+                search.moveNr = 7;
+                search.white = white;
+                search.thinking = true;
+                activity.setStatus(search);
+                String side = activity.getString(white ? R.string.white : R.string.black);
+                String expected = (white ? "7. " : "7... ") + activity.getString(R.string.thinking, side);
+                checkThinking(expected);
+                rebuildBoard();
+                checkThinking(expected);
+
+                GUIInterface.GameStatus reply = new GUIInterface.GameStatus();
+                reply.moveNr = white ? 7 : 8;
+                reply.white = !white;
+                activity.setStatus(reply);
+                TextView turn = activity.findViewById(R.id.status);
+                assertEquals(View.ACCESSIBILITY_LIVE_REGION_POLITE, turn.getAccessibilityLiveRegion());
+                assertTrue(turn.getText().toString().endsWith(activity.getString(
+                        white ? R.string.blacks_move : R.string.whites_move)));
+                assertEquals(View.GONE, activity.findViewById(R.id.moveProgress).getVisibility());
+            }
+            GUIInterface.GameStatus ponder = new GUIInterface.GameStatus();
+            ponder.ponder = true;
+            activity.setStatus(ponder);
+            assertEquals(View.GONE, activity.findViewById(R.id.moveProgress).getVisibility());
+            GUIInterface.GameStatus analysis = new GUIInterface.GameStatus();
+            analysis.analyzing = true;
+            activity.setStatus(analysis);
+            assertEquals(View.GONE, activity.findViewById(R.id.moveProgress).getVisibility());
+
+            GUIInterface.GameStatus search = new GUIInterface.GameStatus();
+            search.thinking = true;
+            activity.setStatus(search);
+            GUIInterface.GameStatus end = new GUIInterface.GameStatus();
+            end.state = Game.GameState.BLACK_MATE;
+            activity.setStatus(end);
+            assertEquals(View.GONE, activity.findViewById(R.id.moveProgress).getVisibility());
+            TextView turn = activity.findViewById(R.id.status);
+            assertEquals(activity.getString(R.string.black_mate), turn.getText().toString());
+        });
+    }
+
+    private void checkThinking(String expected) {
+        TextView turn = activity.findViewById(R.id.status);
+        assertEquals(expected, turn.getText().toString());
+        assertEquals(View.ACCESSIBILITY_LIVE_REGION_POLITE, turn.getAccessibilityLiveRegion());
+        View progress = activity.findViewById(R.id.moveProgress);
+        assertTrue(progress.isShown());
+        assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_NO, progress.getImportantForAccessibility());
+        assertFalse(progress.isFocusable());
     }
 
     @Test public void everyBoardLayoutHasFlipAndReachableNavigation() {

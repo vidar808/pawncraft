@@ -163,7 +163,7 @@ Lorsque que vous êtes sur batterie, il est recommandé de changer les paramètr
     <string name="whites_move">Trait aux Blancs</string>
     <string name="blacks_move">Trait aux Noirs</string>
     <string name="ponder">ponder</string>
-    <string name="thinking">en réflexion</string>
+    <string name="thinking">Les %1$s réfléchissent…</string>
     <string name="analyzing">analyse en cours</string>
     <string name="white_mate">Fin de la partie, les Blancs ont maté!</string>
     <string name="black_mate">Fin de la partie, les Noirs ont maté!</string>

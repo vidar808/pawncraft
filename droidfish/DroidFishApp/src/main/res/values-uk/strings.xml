@@ -163,7 +163,7 @@
     <string name="whites_move">Хід білих</string>
     <string name="blacks_move">Хід чорних</string>
     <string name="ponder">розважання</string>
-    <string name="thinking">обдумування</string>
+    <string name="thinking">%1$s думають…</string>
     <string name="analyzing">аналізування</string>
     <string name="white_mate">Партію закінчено, білі перемогли (мат чорним)!</string>
     <string name="black_mate">Партію закінчено, чорні перемогли (мат білим)!</string>

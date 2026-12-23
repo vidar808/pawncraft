@@ -163,7 +163,7 @@ Se você está usando somente a bateria, recomenda-se que você mude as configur
     <string name="whites_move">Lance das Brancas</string>
     <string name="blacks_move">Lance das Pretas</string>
     <string name="ponder">Análise</string>
-    <string name="thinking">Pensando</string>
+    <string name="thinking">As %1$s estão pensando…</string>
     <string name="analyzing">Analisando</string>
     <string name="white_mate">Partida encerrada, mate das Brancas!</string>
     <string name="black_mate">Partida encerrada, mate das Pretas!</string>

@@ -163,7 +163,7 @@
     <string name="whites_move">白方走棋</string>
     <string name="blacks_move">黑方走棋</string>
     <string name="ponder">思考</string>
-    <string name="thinking">思考中</string>
+    <string name="thinking">%1$s思考中…</string>
     <string name="analyzing">分析中</string>
     <string name="white_mate">对局结束，白方将杀!</string>
     <string name="black_mate">对局结束，黑方将杀!</string>

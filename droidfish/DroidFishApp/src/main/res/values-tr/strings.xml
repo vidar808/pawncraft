@@ -163,7 +163,7 @@ Pil gücüyle çalışıyorsanız, pil gücünden tasarruf etmek için ayarları
     <string name="whites_move">Hamle beyazın</string>
     <string name="blacks_move">Hamle siyahın</string>
     <string name="ponder">düşünme</string>
-    <string name="thinking">düşünüyor</string>
+    <string name="thinking">%1$s düşünüyor…</string>
     <string name="analyzing">analiz ediyor</string>
     <string name="white_mate">Beyaz yendi!</string>
     <string name="black_mate">Siyah yendi!</string>

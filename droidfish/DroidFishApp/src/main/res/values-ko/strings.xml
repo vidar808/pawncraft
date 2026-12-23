@@ -167,7 +167,7 @@ Pawncraft는 백그라운드에 실행 중인 상태에서 다음과 같이 설�
     <string name="whites_move">화이트의 이동</string>
     <string name="blacks_move">블랙의 이동</string>
     <string name="ponder">숙고</string>
-    <string name="thinking">생각 중</string>
+    <string name="thinking">%1$s 생각 중…</string>
     <string name="analyzing">분석 중</string>
     <string name="white_mate">게임 오버, 화이트 체크메이트!</string>
     <string name="black_mate">게임 오버, 블랙 체크메이트!</string>

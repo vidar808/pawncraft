@@ -163,7 +163,7 @@ Se l\'alimentazione è a batteria, è consigliabile modificare le impostazioni p
     <string name="whites_move">Tratto al Bianco</string>
     <string name="blacks_move">Tratto al Nero</string>
     <string name="ponder">Medita</string>
-    <string name="thinking">Sto pensando</string>
+    <string name="thinking">Il %1$s sta pensando…</string>
     <string name="analyzing">Sto analizzando</string>
     <string name="white_mate">Partita terminata, il bianco matta!</string>
     <string name="black_mate">Partita terminata, il nero matta!</string>

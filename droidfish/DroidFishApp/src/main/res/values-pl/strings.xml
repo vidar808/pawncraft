@@ -163,7 +163,7 @@ Jeśli pracujesz na baterii, zalecana jest zmiana ustawień, w celu oszczędzani
     <string name="whites_move">Ruch białych</string>
     <string name="blacks_move">Ruch czarnych</string>
     <string name="ponder">namysł</string>
-    <string name="thinking">namysł</string>
+    <string name="thinking">%1$s myślą…</string>
     <string name="analyzing">analiza</string>
     <string name="white_mate">Koniec gry, białe matują!</string>
     <string name="black_mate">Koniec gry, czarne matują!</string>

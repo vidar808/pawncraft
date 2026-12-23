@@ -77,6 +77,15 @@
         android:layout_height="wrap_content"
         android:orientation="horizontal"
         android:gravity="center_vertical">
+        <ProgressBar
+            android:id="@+id/moveProgress"
+            style="?android:attr/progressBarStyleSmall"
+            android:layout_width="16dp"
+            android:layout_height="16dp"
+            android:layout_marginStart="8dp"
+            android:indeterminateTint="#D2E4FF"
+            android:importantForAccessibility="no"
+            android:visibility="gone" />
         <TextView
             android:id="@+id/status"
             android:layout_width="0dp"

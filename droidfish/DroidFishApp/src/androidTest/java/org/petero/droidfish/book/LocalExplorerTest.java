@@ -305,7 +305,11 @@ public class LocalExplorerTest {
             assertFalse("Played the internal fallback before the selected database was ready", moveReady.await(150, TimeUnit.MILLISECONDS));
             // This round trip would deadlock if the UI were waiting for SQLite.
             InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> { });
-            if (cancel) player.stopSearch();
+            assertEquals(DroidComputerPlayer.SearchType.SEARCH, player.getSearchType());
+            if (cancel) {
+                player.stopSearch();
+                assertEquals(DroidComputerPlayer.SearchType.NONE, player.getSearchType());
+            }
             gate.countDown();
             provider.awaitResult(position, 5000);
             assertFalse(book.needsBookLookup(input));

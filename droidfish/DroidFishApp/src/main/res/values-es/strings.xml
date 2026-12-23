@@ -163,7 +163,7 @@ Si está usted utilizando la batería, se recomienda que cambie los ajustes para
     <string name="whites_move">Juegan Blancas</string>
     <string name="blacks_move">Juegan Negras</string>
     <string name="ponder">Pensar siempre</string>
-    <string name="thinking">Calculando</string>
+    <string name="thinking">Las %1$s están pensando…</string>
     <string name="analyzing">Analizando</string>
     <string name="white_mate">Fin de la partida, las Blancas dan mate!</string>
     <string name="black_mate">Fin de la partida, las Negras dan mate!</string>
