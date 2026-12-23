@@ -58,11 +58,11 @@ The [documentation](docs/README.md) starts from what you want to do.
 
 ## Install
 
-1. Open the [latest release](https://github.com/vidar808/pawncraft/releases/latest) on your phone.
+1. Open the [latest release](https://github.com/vidar808/pawncraft/releases/latest) on your phone. Check the release name. *DroidFish 1.90-custom* is the earlier app.
 2. Download the `arm64-v8a` APK, or the `universal` one if you're not sure which you need.
 3. Open the file, and allow installs from that source when Android asks.
 
-The current release still carries the earlier name, *DroidFish 1.90-custom*. Pawncraft 1.0 has a new app ID, so it will install next to that version rather than update it. Both install alongside the official DroidFish.
+**Moving from DroidFish 1.90-custom?** Pawncraft installs alongside the older app and the official DroidFish. Keep the old app until you have checked your games in Pawncraft. Use **Export game…** in the old app to save a game as a PGN file. In Pawncraft, choose **Menu > Game library > Files > Import PGN** and select the file. Open the saved game to check its moves and comments. Settings stay with the old app.
 
 ## Run a UCI chess engine server
 

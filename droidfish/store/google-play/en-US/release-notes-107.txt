@@ -1,0 +1,3 @@
+Find a saved game by typing a mix of player names, openings and tags in any order. Search ignores common Latin accents, so typing "sicilian polgar" also finds games with Polgár and a Sicilian opening header.
+
+On short screens in landscape, the library gives game details more room, even with larger text.
