@@ -541,11 +541,17 @@ public class ConnectionTestTest {
         assertEquals(before, boardControls(app));
     }
 
-    private List<Rect> boardControls(DroidFish app) {
-        onView(withId(R.id.status)).check(matches(isCompletelyDisplayed()));
+    private List<Rect> boardControls(DroidFish app) throws Exception {
+        // On API 21 Espresso can wait for the thinking animation to end, by
+        // which time a held search has already triggered the connection check.
+        // Measure the laid-out controls together while the animation is running.
         List<Rect> bounds = new ArrayList<>();
-        instrumentation.runOnMainSync(() -> {
+        Runnable measure = () -> {
             TextView status = app.findViewById(R.id.status);
+            if (!status.hasWindowFocus() || status.getRootView().isLayoutRequested() ||
+                    status.getLayout() == null)
+                return;
+            assertTrue("Turn must be fully visible", isCompletelyDisplayed().matches(status));
             assertTrue("Full turn text must fit", status.getHeight() >= status.getLayout().getHeight()
                     + status.getCompoundPaddingTop() + status.getCompoundPaddingBottom());
             TextView test = app.findViewById(R.id.testEngineConnection);
@@ -568,6 +574,10 @@ public class ConnectionTestTest {
                 assertEquals(target.getWidth(), rect.width());
                 bounds.add(rect);
             }
+        };
+        await("board controls laid out", 5, () -> {
+            instrumentation.runOnMainSync(measure);
+            return !bounds.isEmpty();
         });
         return bounds;
     }
