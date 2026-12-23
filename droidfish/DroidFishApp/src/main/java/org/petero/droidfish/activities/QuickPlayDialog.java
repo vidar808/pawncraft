@@ -177,14 +177,16 @@ public class QuickPlayDialog {
         // Give the time controls one row on a short, wide phone so that
         // the strength slider stays visible without shrinking touch targets.
         Configuration config = context.getResources().getConfiguration();
-        if (config.screenHeightDp < 340 && config.screenWidthDp >= 500) {
+        if (config.screenHeightDp < 340 && config.screenWidthDp >= 440) {
             LinearLayout timing = content.findViewById(R.id.quick_play_timing);
             timing.setOrientation(LinearLayout.HORIZONTAL);
             int wrap = ViewGroup.LayoutParams.WRAP_CONTENT;
             timeSpinner.setLayoutParams(new LinearLayout.LayoutParams(0, wrap, 1));
             fastReplies.setLayoutParams(new LinearLayout.LayoutParams(0, wrap, 1));
             float density = context.getResources().getDisplayMetrics().density;
-            dialog.getWindow().setLayout(Math.round(Math.min(600, config.screenWidthDp) * density), wrap);
+            int width = Math.round(Math.min(600, config.screenWidthDp) * density);
+            // AlertDialog installs its themed width when it creates the window.
+            dialog.setOnShowListener(d -> dialog.getWindow().setLayout(width, wrap));
         }
         return dialog;
     }
