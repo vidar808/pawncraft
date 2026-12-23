@@ -1,6 +1,8 @@
 # Pawncraft · English Play assets
 
-Use release-notes-107.txt only with the Pawncraft 1.1.1 (107) candidate. Its changes since 106 are multiword library search and a more compact landscape layout. The listing and screenshots below retain their original build references.
+Use [release-notes-108.txt](release-notes-108.txt) with Pawncraft 1.1.2 (108). It adds a thinking indicator and an optional Fast replies setting in Quick Play. The listing and screenshots below retain their original build references.
+
+Use [release-notes-107.txt](release-notes-107.txt) with Pawncraft 1.1.1 (107). Its changes since 106 are multiword library search and a more compact landscape layout.
 
 The listing draft and release-notes-106.txt cover Google Play build 106 at Android source `2ed380743a2fbf69cbcb446553d7b00f0bf3ec1c`. Use only the matching notes inside the en-US language tags. The screenshots and release-notes-105.txt come from Android source `2a4c69894e439152b0147bf7bef53062885e3441` for `app.pawncraft`, version code 105. The short and full descriptions are for the default US English listing. Check the listing against the actual build selected for release.
 
