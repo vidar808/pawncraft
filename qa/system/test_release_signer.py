@@ -2,6 +2,7 @@
 import hashlib
 from pathlib import Path
 import subprocess
+import zipfile
 
 import pytest
 
@@ -15,6 +16,10 @@ def tools(tmp_path, monkeypatch):
     digest = hashlib.sha256(cert.read_bytes()).hexdigest()
     signers = {"arm.apk": [digest], "universal.apk": [digest]}
     calls = []
+    monkeypatch.chdir(tmp_path)
+    with zipfile.ZipFile("app.aab", "w") as bundle:
+        bundle.writestr("META-INF/MANIFEST.MF", b"Manifest-Version: 1.0\r\n\r\n")
+        bundle.writestr("BundleConfig.pb", b"fixture")
 
     def run(command, *, check, **kwargs):
         assert check
@@ -62,6 +67,16 @@ def test_reject_unexpected_apk_signers(tools, identity):
         "missing": [], "different": ["0" * 64], "extra": [digest, "0" * 64],
     }[identity]
     with pytest.raises(ValueError, match="universal.apk"):
+        release.verify_signatures(list(signers), "app.aab", cert)
+    assert [cmd[0] for cmd in calls] == ["apksigner", "apksigner"]
+
+
+def test_signed_inspection_rejects_unsigned_bundle_without_manifest(tools):
+    cert, signers, calls = tools
+    with zipfile.ZipFile("app.aab", "w") as bundle:
+        bundle.writestr("BundleConfig.pb", b"unsigned fixture")
+    # The stub returns zero, as jarsigner -verify -strict can for this archive.
+    with pytest.raises(ValueError, match="META-INF/MANIFEST.MF"):
         release.verify_signatures(list(signers), "app.aab", cert)
     assert [cmd[0] for cmd in calls] == ["apksigner", "apksigner"]
 

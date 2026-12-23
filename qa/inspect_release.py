@@ -53,6 +53,12 @@ def verify_signatures(apks, bundle, signer_cert):
         if digests != [expected]:
             raise ValueError(f"{apk}: expected one APK signer with SHA-256 {expected}")
 
+    # OpenJDK 21 can report "jar is unsigned" with exit status 0 when
+    # the JAR manifest is absent, even with -verify -strict and an alias.
+    with zipfile.ZipFile(bundle) as archive:
+        if "META-INF/MANIFEST.MF" not in archive.namelist():
+            raise ValueError(f"{bundle}: missing META-INF/MANIFEST.MF in signed bundle")
+
     # Android upload certificates can be self-signed. Trust just the supplied
     # public certificate and require its alias on all signed bundle entries.
     with tempfile.TemporaryDirectory() as tmp:
