@@ -25,6 +25,8 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.petero.droidfish.activities.ConnectionTest;
 import org.petero.droidfish.activities.NetworkEngineConfig;
+import org.petero.droidfish.book.BookOptions;
+import org.petero.droidfish.book.HeldBookLookup;
 import org.petero.droidfish.engine.FakeChessServer;
 import org.petero.droidfish.gamelogic.TextIO;
 import org.petero.droidfish.engine.NetworkEngineFiles;
@@ -456,6 +458,24 @@ public class ConnectionTestTest {
                     !app.findViewById(R.id.testEngineConnection).isShown());
             return gone[0];
         });
+    }
+
+    @Test public void idleDisconnectDuringBookLookupRecoversTheWaitingTurn() throws Exception {
+        try (HeldBookLookup lookup = new HeldBookLookup(false)) {
+            DroidFish app = timedGame(0);
+            await("idle engine", 10, app.ctrl::engineInitialized);
+            instrumentation.runOnMainSync(() -> app.ctrl.setBookOptions(new BookOptions()));
+            play(app, "g1f3");
+            assertTrue(turn(app).endsWith(blackThinking(app)));
+            assertTrue(commands("go ").isEmpty());
+            server.disconnectPlayers();
+            awaitRetry(app);
+            instrumentation.runOnMainSync(() -> assertFalse(app.findViewById(R.id.moveProgress).isShown()));
+            lookup.release();
+            await("reply after interrupted lookup", 12, () -> app.ctrl.getExplorerLine().size() == 3);
+            assertEquals("g1f3", app.ctrl.getExplorerLine().get(1));
+            assertTrue(turn(app).endsWith(app.getString(R.string.whites_move)));
+        }
     }
 
     @Test public void interruptedTurnResumesFromSamePosition() throws Exception {

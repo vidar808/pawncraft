@@ -269,21 +269,9 @@ public class LocalExplorerTest {
 
     private void exerciseColdGameplay(boolean cancel, boolean imported) throws Exception {
         DroidBook book = DroidBook.getInstance();
-        book.shutdownExplorer();
         BookOptions options = new BookOptions();
         options.filename = imported ? "imported:" : BookOptions.DEFAULT_FILENAME;
-        book.setOptions(options);
-        // Deterministically hold the database worker to expose the first-visit
-        // race. Verify observable gameplay timing, cancellation and UI progress.
-        java.lang.reflect.Field providerField = DroidBook.class.getDeclaredField(imported ? "importedExplorerBook" : "localExplorerBook");
-        providerField.setAccessible(true);
-        LocalExplorerBook provider = (LocalExplorerBook)providerField.get(book);
-        java.lang.reflect.Field executorField = LocalExplorerBook.class.getDeclaredField("executor");
-        executorField.setAccessible(true);
-        java.util.concurrent.ExecutorService executor = java.util.concurrent.Executors.newSingleThreadExecutor();
-        executorField.set(provider, executor);
-        CountDownLatch gate = new CountDownLatch(1), moveReady = new CountDownLatch(1);
-        executor.submit(() -> { try { gate.await(); } catch (InterruptedException e) { Thread.currentThread().interrupt(); } });
+        CountDownLatch moveReady = new CountDownLatch(1);
         java.util.concurrent.atomic.AtomicReference<String> command = new java.util.concurrent.atomic.AtomicReference<>();
         SearchListener listener = (SearchListener)java.lang.reflect.Proxy.newProxyInstance(
                 SearchListener.class.getClassLoader(), new Class[]{SearchListener.class}, (proxy, method, args) -> {
@@ -296,7 +284,8 @@ public class LocalExplorerTest {
         DroidComputerPlayer player = new DroidComputerPlayer(listener);
         Position position = TextIO.readFEN(TextIO.startPosFEN);
         IOpeningBook.BookPosInput input = new IOpeningBook.BookPosInput(position, position, new java.util.ArrayList<>());
-        try {
+        try (HeldBookLookup lookup = new HeldBookLookup(imported)) {
+            book.setOptions(options);
             assertTrue(book.needsBookLookup(input));
             DroidComputerPlayer.SearchRequest request = DroidComputerPlayer.SearchRequest.searchRequest(
                     701, GameClock.now(), new Position(position), new java.util.ArrayList<>(),
@@ -310,8 +299,8 @@ public class LocalExplorerTest {
                 player.stopSearch();
                 assertEquals(DroidComputerPlayer.SearchType.NONE, player.getSearchType());
             }
-            gate.countDown();
-            provider.awaitResult(position, 5000);
+            lookup.release();
+            lookup.provider.awaitResult(position, 5000);
             assertFalse(book.needsBookLookup(input));
             if (cancel) {
                 assertFalse("Cancelled lookup played a stale move", moveReady.await(300, TimeUnit.MILLISECONDS));
@@ -323,13 +312,11 @@ public class LocalExplorerTest {
                 if (imported) assertEquals(TextIO.UCIstringToMove("a2a3"), played);
             }
         } finally {
-            gate.countDown();
             player.stopSearch();
             player.shutdownEngine();
             options.filename = "internal:";
             book.setOptions(options);
             book.shutdownExplorer();
-            executor.shutdownNow();
         }
     }
 

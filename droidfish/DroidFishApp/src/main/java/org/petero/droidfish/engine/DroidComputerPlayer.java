@@ -828,7 +828,11 @@ public class DroidComputerPlayer {
         synchronized (this) {
             if (uci != uciEngine)
                 return; // Already shut down or replaced on purpose
-            if (searchRequest != null) {
+            if (pendingBookRequest != null) {
+                // The idle engine can disconnect before the book has chosen
+                // a move. Recovery must follow the waiting turn, too.
+                lostId = pendingBookRequest.searchId;
+            } else if (searchRequest != null) {
                 lostId = searchRequest.searchId;
             } else {
                 switch (engineState.state) {
