@@ -163,7 +163,7 @@ Se você está usando somente a bateria, recomenda-se que você mude as configur
     <string name="whites_move">Lance das Brancas</string>
     <string name="blacks_move">Lance das Pretas</string>
     <string name="ponder">Análise</string>
-    <string name="thinking">Pensando</string>
+    <string name="thinking">As %1$s estão pensando…</string>
     <string name="analyzing">Analisando</string>
     <string name="white_mate">Partida encerrada, mate das Brancas!</string>
     <string name="black_mate">Partida encerrada, mate das Pretas!</string>
@@ -236,6 +236,7 @@ Se você está usando somente a bateria, recomenda-se que você mude as configur
     <string name="network_engine_config_error">Erro na configuração da rede do software</string>
     <string name="invalid_network_port">Porto de rede inválido</string>
     <string name="quick_play">Jogo rápido</string>
+    <string name="quick_play_fast_replies">Respostas rápidas (~2,5\u00a0s)</string>
     <string name="start_game">Iniciar partida</string>
     <string name="play_as">Jogar com</string>
     <string name="engine_strength">Força do motor</string>

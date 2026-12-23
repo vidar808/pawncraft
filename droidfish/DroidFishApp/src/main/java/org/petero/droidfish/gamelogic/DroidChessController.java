@@ -112,8 +112,12 @@ public class DroidChessController {
         gui.gameReplaced();
     }
 
-    /** Start a new game. */
-    public final synchronized void newGame(GameMode gameMode, TimeControlData tcData) {
+    /** Ordinary games always use the engine's own time management. */
+    public final void newGame(GameMode gameMode, TimeControlData tcData) {
+        newGame(gameMode, tcData, false);
+    }
+
+    public final synchronized void newGame(GameMode gameMode, TimeControlData tcData, boolean fastReplies) {
         checkpoint(Game.Change.NEW_GAME);
         boolean updateGui = abortSearch();
         if (updateGui)
@@ -127,7 +131,9 @@ public class DroidChessController {
         computerPlayer.queueStartEngine(searchId, engine);
         searchId++;
         Game oldGame = game;
-        replaceGame(new Game(gameTextListener, tcData));
+        Game next = new Game(gameTextListener, tcData);
+        next.fastReplies = fastReplies;
+        replaceGame(next);
         computerPlayer.uciNewGame();
         setPlayerNames(game);
         updateGameMode();
@@ -185,6 +191,10 @@ public class DroidChessController {
 
     /** Pause human thinking time while allowing an engine reply to finish. */
     public final synchronized void setGuiPaused(boolean paused) {
+        // Android's delayed UI callbacks pause in deep sleep. Recompute the
+        // remaining delay on return. moveNow accepts only one request per search.
+        if (guiPaused && !paused && computerPlayer != null)
+            computerPlayer.scheduleMoveDeadline();
         guiPaused = paused;
         updateGameMode();
     }
@@ -460,14 +470,14 @@ public class DroidChessController {
     }
 
     /** Open in edit mode so an engine cannot immediately change the restored position. */
-    public final synchronized boolean restoreCheckpoint(byte[] data, byte[] outgoing) {
+    public final synchronized boolean restoreCheckpoint(byte[] data, int version, byte[] outgoing) {
         // An engine or the player could have moved while the outgoing copy was written.
         byte[] live = toByteArray();
         if (live == null || live.length != outgoing.length) return false;
-        // The final int in a version 6 snapshot is the running turn's elapsed time.
+        // The final int in the live snapshot is the running turn's elapsed time.
         for (int i = 0; i < live.length - 4; i++)
             if (live[i] != outgoing[i]) return false;
-        Game restored = decodeGame(data, Game.STATE_VERSION);
+        Game restored = decodeGame(data, version);
         if (restored == null) return false;
         abortSearch();
         replaceGame(restored);
@@ -870,6 +880,14 @@ public class DroidChessController {
             updateStatus();
     }
 
+    private static final int FAST_REPLY_MS = 2500;
+
+    private synchronized void requestFastReply(int id) {
+        // A book move, a manual request or a replacement search may have won the race.
+        if (id == searchId)
+            stopSearch();
+    }
+
     /** Stop ponder search. */
     public final synchronized void stopPonder() {
         if (humansTurn() && (computerPlayer != null)) {
@@ -1262,6 +1280,12 @@ public class DroidChessController {
         }
 
         @Override
+        public void notifyMoveDeadline(int id, long deadline) {
+            // This can run under the engine lock. Only the UI callback takes the controller lock.
+            gui.runOnUIThreadDelayed(() -> requestFastReply(id), Math.max(0, deadline - GameClock.now()));
+        }
+
+        @Override
         public void notifySearchResult(int id, String cmd, Move ponder) {
             new Thread(() -> gui.runOnUIThread(() -> makeComputerMove(id, cmd, ponder))).start();
         }
@@ -1409,6 +1433,12 @@ public class DroidChessController {
                         wTime, bTime, wInc, bInc, movesToGo,
                         gui.ponderMode(), fPonderMove,
                         engine, getEloToUse());
+                if (game.fastReplies && gameMode.playerWhite() != gameMode.playerBlack()) {
+                    // Count time already spent on this turn after a restart or restore.
+                    // A predicted move gets its whole budget only when actually played.
+                    int elapsed = ponder ? 0 : game.timeController.elapsedAt(now);
+                    sr.setReplyLimit(Math.max(1, FAST_REPLY_MS - elapsed));
+                }
                 computerPlayer.queueSearchRequest(sr);
             } else {
                 computerPlayer.queueStartEngine(searchId, engine);

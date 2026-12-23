@@ -163,7 +163,7 @@
     <string name="whites_move">Ход белых</string>
     <string name="blacks_move">Ход черных</string>
     <string name="ponder">размышление</string>
-    <string name="thinking">обдумывание</string>
+    <string name="thinking">%1$s думают…</string>
     <string name="analyzing">анализирование</string>
     <string name="white_mate">Партия закончена, белые победили (мат черным)!</string>
     <string name="black_mate">Партия закончена, черные победили (мат белым)!</string>
@@ -236,6 +236,7 @@
     <string name="network_engine_config_error">Ошибка конфигурации сетевого движка</string>
     <string name="invalid_network_port">Недопустимый сетевой порт</string>
     <string name="quick_play">Быстрая игра</string>
+    <string name="quick_play_fast_replies">Быстрые ответы (~2,5\u00a0с)</string>
     <string name="start_game">Начать партию</string>
     <string name="play_as">Играть за</string>
     <string name="engine_strength">Сила движка</string>

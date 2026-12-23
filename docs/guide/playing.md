@@ -11,10 +11,13 @@ The fastest way to a game against the computer. Tap **Quick Play** below the boa
 | Setting | Choices |
 |---|---|
 | **Time** (the list at the top) | 1 min (Bullet), 3 min or 5 min (Blitz), 10 min or 15+10 (Rapid), 30 min (Classical), or the time control from Settings |
+| **Fast replies** (off by default) | Ask the computer for its best move so far after about 2.5 seconds. It can move sooner. |
 | **White** or **Black** | The side you play |
 | **Elo** (the slider) | The engine's strength, within the range the selected engine offers |
 
-**Start Game** begins a new game with these settings. Quick Play uses the engine that is selected at that moment; to change it, see [Choose your opponent](#choose-your-opponent).
+**Start Game** saves your choices for the next Quick Play game. **Cancel** keeps your previous choices and returns to the board. To change engines, see [Choose your opponent](#choose-your-opponent).
+
+**Fast replies** keeps the clock, increment and Elo setting you chose. A shorter search can make the computer play less strongly. Loading an opening book, starting the engine or waiting for a network reply can take longer. Games started through *Menu > New Game* use normal timing.
 
 ## Game modes
 

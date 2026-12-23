@@ -157,8 +157,8 @@ public class GameHistoryTest extends BoardTestFixture {
             byte[] outgoing = activity.ctrl.toByteArray();
             activity.ctrl.changeVariation(-1);
             String current = activity.ctrl.getFEN();
-            assertFalse(activity.ctrl.restoreCheckpoint(earlier, outgoing));
-            assertFalse(activity.ctrl.restoreCheckpoint(new byte[]{1}, activity.ctrl.toByteArray()));
+            assertFalse(activity.ctrl.restoreCheckpoint(earlier, Game.STATE_VERSION, outgoing));
+            assertFalse(activity.ctrl.restoreCheckpoint(new byte[]{1}, Game.STATE_VERSION, activity.ctrl.toByteArray()));
             assertEquals(current, activity.ctrl.getFEN());
             reset(false);
         });

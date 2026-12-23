@@ -163,7 +163,7 @@ Um gegebenenfalls Strom zu sparen, ist es empfehlenswert, dass Sie diese Paramet
     <string name="whites_move">Weiß am Zug</string>
     <string name="blacks_move">Schwarz am Zug</string>
     <string name="ponder">Vorausberechnung</string>
-    <string name="thinking">Berechnung</string>
+    <string name="thinking">%1$s denkt nach…</string>
     <string name="analyzing">Analyse</string>
     <string name="white_mate">Spielende, Matt durch Weiß!</string>
     <string name="black_mate">Spielende, Matt durch Schwarz!</string>
@@ -236,6 +236,7 @@ Um gegebenenfalls Strom zu sparen, ist es empfehlenswert, dass Sie diese Paramet
     <string name="network_engine_config_error">Fehler bei der Konfiguration der Netzserver-Engine</string>
     <string name="invalid_network_port">Ungültiger Netzwerkport</string>
     <string name="quick_play">Schnell spielen</string>
+    <string name="quick_play_fast_replies">Schnelle Züge (~2,5\u00a0s)</string>
     <string name="start_game">Partie starten</string>
     <string name="play_as">Spielen als</string>
     <string name="engine_strength">Spielstärke</string>

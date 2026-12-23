@@ -163,7 +163,7 @@ Se l\'alimentazione è a batteria, è consigliabile modificare le impostazioni p
     <string name="whites_move">Tratto al Bianco</string>
     <string name="blacks_move">Tratto al Nero</string>
     <string name="ponder">Medita</string>
-    <string name="thinking">Sto pensando</string>
+    <string name="thinking">Il %1$s sta pensando…</string>
     <string name="analyzing">Sto analizzando</string>
     <string name="white_mate">Partita terminata, il bianco matta!</string>
     <string name="black_mate">Partita terminata, il nero matta!</string>
@@ -236,6 +236,7 @@ Se l\'alimentazione è a batteria, è consigliabile modificare le impostazioni p
     <string name="network_engine_config_error">Errore di configurazione del Motore di Rete</string>
     <string name="invalid_network_port">Porta di rete non valida</string>
     <string name="quick_play">Gioco rapido</string>
+    <string name="quick_play_fast_replies">Risposte rapide (~2,5\u00a0s)</string>
     <string name="start_game">Inizia partita</string>
     <string name="play_as">Gioca con</string>
     <string name="engine_strength">Forza del motore</string>

@@ -15,6 +15,7 @@ GROUPS = {
         "certificateIsConfirmedBeforeTheTokenIsSent", "firstCertificateIsShownBeforeTheTest",
     ]},
     "recovery": {"ConnectionTestTest": [
+        "idleDisconnectDuringBookLookupRecoversTheWaitingTurn",
         "importedConnectionIsTestedThenUsed", "pairedEngineIsNotUsedUnlessChosen",
         "repeatedFailureKeepsItsMessage", "failedGameLeadsToTheTestAndResumes",
         "interruptedTurnResumesFromSamePosition", "disconnectWhileThinkingKeepsPlayersMove",
@@ -28,6 +29,9 @@ GROUPS = {
         "promptPongKeepsThinking", "leavingAnalysisClearsConnectionCheck",
     ]},
     "probes": {"ConnectionTestTest": [
+        "fastReplyRequestsOneMoveWithoutChangingTheClock",
+        "fastReplyStartsAtPonderHitAndAllowsAnEarlyMove",
+        "fastReplyCannotStopAReplacementOrdinaryGame",
         "forceMoveKeepsCheckUntilContact", "promptAndLateReadyokKeepSameSearch",
         "unansweredProbeSurvivesRotationAndRetries",
     ]},

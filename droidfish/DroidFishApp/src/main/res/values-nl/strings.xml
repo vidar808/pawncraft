@@ -163,7 +163,7 @@ Als uw telefoon op batterij werkt is het aan te raden om deze instellingen te wi
     <string name="whites_move">Wit aan zet</string>
     <string name="blacks_move">Zwart aan zet</string>
     <string name="ponder">ponder</string>
-    <string name="thinking">denken</string>
+    <string name="thinking">%1$s denkt na…</string>
     <string name="analyzing">analyseren</string>
     <string name="white_mate">Einde partij, mat door wit!</string>
     <string name="black_mate">Einde partij, mat door zwart!</string>
@@ -236,6 +236,7 @@ Als uw telefoon op batterij werkt is het aan te raden om deze instellingen te wi
     <string name="network_engine_config_error">Netwerk engine configuratie fout</string>
     <string name="invalid_network_port">Ongeldige netwerk poort</string>
     <string name="quick_play">Snel spelen</string>
+    <string name="quick_play_fast_replies">Snelle zetten (~2,5\u00a0s)</string>
     <string name="start_game">Partij starten</string>
     <string name="play_as">Spelen met</string>
     <string name="engine_strength">Speelsterkte</string>

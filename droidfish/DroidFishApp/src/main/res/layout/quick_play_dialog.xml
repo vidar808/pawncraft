@@ -23,12 +23,27 @@
             android:textStyle="bold"
             android:gravity="center" />
 
-        <Spinner
-            android:id="@+id/quick_play_time"
+        <LinearLayout
+            android:id="@+id/quick_play_timing"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:minHeight="48dp"
-            android:prompt="@string/time_control_label" />
+            android:orientation="vertical"
+            android:gravity="center_vertical">
+
+            <Spinner
+                android:id="@+id/quick_play_time"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
+                android:prompt="@string/time_control_label" />
+
+            <CheckBox
+                android:id="@+id/quick_play_fast_replies"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
+                android:text="@string/quick_play_fast_replies" />
+        </LinearLayout>
 
         <RadioGroup
             android:id="@+id/quick_play_color"

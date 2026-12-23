@@ -33,6 +33,7 @@ public class EngineClockTest {
     private final BlockingQueue<String> goCommands = new LinkedBlockingQueue<>();
     private final BlockingQueue<String> ponderHits = new LinkedBlockingQueue<>();
     private MockedStatic<UCIEngineBase> engineFactory;
+    private final SearchListener listener = mock(SearchListener.class);
     private DroidComputerPlayer player;
 
     @Before
@@ -65,7 +66,7 @@ public class EngineClockTest {
         engineFactory = mockStatic(UCIEngineBase.class);
         engineFactory.when(() -> UCIEngineBase.getEngine(any(), any(), any())).thenReturn(engine);
 
-        player = new DroidComputerPlayer(mock(SearchListener.class));
+        player = new DroidComputerPlayer(listener);
         player.setEngineOptions(new EngineOptions());
         BookOptions noBook = new BookOptions();
         noBook.filename = "nobook:";
@@ -80,12 +81,19 @@ public class EngineClockTest {
     }
 
     private String search(String fen, String ponderMove, long requestTime) throws Exception {
+        return search(fen, ponderMove, requestTime, 0);
+    }
+
+    private String search(String fen, String ponderMove, long requestTime, int replyLimit) throws Exception {
         Position pos = TextIO.readFEN(fen);
         Move ponder = ponderMove == null ? null : TextIO.UCIstringToMove(ponderMove);
-        player.queueSearchRequest(DroidComputerPlayer.SearchRequest.searchRequest(
+        DroidComputerPlayer.SearchRequest request = DroidComputerPlayer.SearchRequest.searchRequest(
                 1, requestTime, new Position(pos), new ArrayList<>(), pos, false,
                 FIVE_MINUTES, FIVE_MINUTES, 0, 0, 0, ponder != null, ponder,
-                "fake", Integer.MAX_VALUE));
+                "fake", Integer.MAX_VALUE);
+        if (replyLimit > 0)
+            request.setReplyLimit(replyLimit);
+        player.queueSearchRequest(request);
         String go = goCommands.poll(20, TimeUnit.SECONDS);
         assertNotNull("no go command was sent", go);
         return go;
@@ -111,10 +119,28 @@ public class EngineClockTest {
     }
 
     @Test
+    public void fastReplyIncludesStartupEvenWhenTheDeadlineHasPassed() throws Exception {
+        long requested = GameClock.now() - 60000;
+        String go = search(TextIO.startPosFEN, null, requested, 2500);
+        assertAbout(go, "wtime", FIVE_MINUTES - 60000);
+        assertEquals(FIVE_MINUTES, clock(go, "btime"));
+        assertTrue(player.sameSearchId(1));
+        verify(listener).notifyMoveDeadline(1, requested + 2500);
+        player.scheduleMoveDeadline(); // Returning after sleep cannot grant a fresh budget.
+        verify(listener, times(2)).notifyMoveDeadline(1, requested + 2500);
+        assertTrue(player.moveNow(1));
+        player.scheduleMoveDeadline();
+        verify(listener, times(2)).notifyMoveDeadline(anyInt(), anyLong());
+        assertFalse(player.moveNow(1));
+    }
+
+    @Test
     public void blackEngineGetsItsRealClock() throws Exception {
         String go = search(AFTER_E4, null, GameClock.now());
         assertEquals(FIVE_MINUTES, clock(go, "wtime"));
         assertAbout(go, "btime", FIVE_MINUTES);
+        assertTrue(player.sameSearchId(1));
+        verify(listener, never()).notifyMoveDeadline(anyInt(), anyLong());
     }
 
     @Test

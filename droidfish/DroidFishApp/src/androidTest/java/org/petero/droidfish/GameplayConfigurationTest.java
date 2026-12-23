@@ -8,6 +8,7 @@ import android.content.SharedPreferences;
 import android.os.SystemClock;
 import android.preference.PreferenceManager;
 import android.view.View;
+import android.widget.CheckBox;
 import android.widget.RadioGroup;
 import android.widget.SeekBar;
 import android.widget.Spinner;
@@ -52,7 +53,7 @@ public class GameplayConfigurationTest {
             .putBoolean("lichessExplorerEnabled", false).remove("gameState")
             .putString("timeControl", "420000").putString("movesPerSession", "30")
             .putString("timeIncrement", "2000").remove("quickPlayTimeIdx")
-            .remove("quickPlayElo").remove("quickPlayBlack").commit();
+            .remove("quickPlayElo").remove("quickPlayBlack").remove("quickPlayFastReplies").commit();
         Intent intent = new Intent(context, DroidFish.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         activity = (DroidFish)instrumentation.startActivitySync(intent);
         instrumentation.waitForIdleSync();
@@ -85,7 +86,7 @@ public class GameplayConfigurationTest {
         AtomicReference<int[]> result = new AtomicReference<>();
         instrumentation.runOnMainSync(() -> {
             dialog = (AlertDialog)QuickPlayDialog.create(activity, preferences, range,
-                (mode, elo, time, increment) -> result.set(new int[]{mode, elo, time, increment}));
+                (mode, elo, time, increment, fast) -> result.set(new int[]{mode, elo, time, increment}));
             dialog.show();
             ((RadioGroup)dialog.findViewById(R.id.quick_play_color)).check(black ? R.id.quick_play_black : R.id.quick_play_white);
             ((Spinner)dialog.findViewById(R.id.quick_play_time)).setSelection(preset);
@@ -135,12 +136,34 @@ public class GameplayConfigurationTest {
         assertEquals(View.GONE, dialog.findViewById(R.id.quick_play_elo).getVisibility());
     }
 
+    @Test public void fastRepliesDefaultOffAndOnlyStartSavesTheChoice() {
+        for (boolean expected : new boolean[]{false, true}) {
+            for (boolean start : new boolean[]{false, true}) {
+                AtomicReference<Boolean> result = new AtomicReference<>();
+                instrumentation.runOnMainSync(() -> {
+                    dialog = (AlertDialog)QuickPlayDialog.create(activity, preferences,
+                            QuickPlayDialog.EloRange.unsupported(),
+                            (mode, elo, time, increment, fast) -> result.set(fast));
+                    dialog.show();
+                    CheckBox check = dialog.findViewById(R.id.quick_play_fast_replies);
+                    assertEquals(expected, check.isChecked());
+                    check.performClick();
+                    dialog.getButton(start ? AlertDialog.BUTTON_POSITIVE : AlertDialog.BUTTON_NEGATIVE)
+                            .performClick();
+                });
+                instrumentation.waitForIdleSync();
+                assertEquals(start ? Boolean.valueOf(!expected) : null, result.get());
+                assertEquals(start != expected, preferences.getBoolean("quickPlayFastReplies", false));
+            }
+        }
+    }
+
     @Test public void rememberedChoicesAndCancelDoNotApplyNewChoices() {
         pick(4, true, -1, QuickPlayDialog.EloRange.of(800, 2800));
         AtomicReference<int[]> result = new AtomicReference<>();
         instrumentation.runOnMainSync(() -> {
             dialog = (AlertDialog)QuickPlayDialog.create(activity, preferences, QuickPlayDialog.EloRange.of(800,2800),
-                (mode, elo, time, increment) -> result.set(new int[]{mode,elo,time,increment}));
+                (mode, elo, time, increment, fast) -> result.set(new int[]{mode,elo,time,increment}));
             dialog.show();
             assertEquals(4, ((Spinner)dialog.findViewById(R.id.quick_play_time)).getSelectedItemPosition());
             assertEquals(R.id.quick_play_black, ((RadioGroup)dialog.findViewById(R.id.quick_play_color)).getCheckedRadioButtonId());
@@ -157,7 +180,7 @@ public class GameplayConfigurationTest {
         AtomicReference<int[]> result = new AtomicReference<>();
         instrumentation.runOnMainSync(() -> {
             dialog = (AlertDialog)QuickPlayDialog.create(activity, preferences, QuickPlayDialog.EloRange.unsupported(),
-                (mode,elo,time,increment) -> result.set(new int[]{time,increment}));
+                (mode, elo, time, increment, fast) -> result.set(new int[]{time,increment}));
             dialog.show();
             assertEquals(2, ((Spinner)dialog.findViewById(R.id.quick_play_time)).getSelectedItemPosition());
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick();

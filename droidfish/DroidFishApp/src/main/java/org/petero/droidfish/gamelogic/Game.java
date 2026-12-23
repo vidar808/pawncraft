@@ -31,14 +31,15 @@ import org.petero.droidfish.Util;
 import org.petero.droidfish.gamelogic.GameTree.Node;
 
 public class Game {
-    // v6 allows long text in the tree. The clock and position formats are unchanged.
-    public static final int STATE_VERSION = 6;
+    // v7 stores the per-game Quick Play choice before the elapsed time.
+    public static final int STATE_VERSION = 7;
 
     public enum Change { NEW_GAME, REPLACE, VARIATION, ANNOTATION, HEADERS, RESTORE }
     interface BeforeEdit { void capture(Change reason); }
     BeforeEdit beforeEdit;
 
     boolean pendingDrawOffer;
+    boolean fastReplies;
     public GameTree tree;
     long treeHashSignature;  // Hash corresponding to "tree" when last saved to file
     TimeControl timeController;
@@ -64,6 +65,7 @@ public class Game {
             treeHashSignature = dis.readLong();
         if (version >= 3)
             timeController.readFromStream(dis, version);
+        fastReplies = version >= 7 && dis.readBoolean();
         int elapsed = version >= 5 ? dis.readInt() : 0;
         if (elapsed < 0)
             throw new IOException("Invalid elapsed move time");
@@ -77,6 +79,7 @@ public class Game {
         tree.writeToStream(dos);
         dos.writeLong(treeHashSignature);
         timeController.writeToStream(dos);
+        dos.writeBoolean(fastReplies);
         // The tree only holds completed moves. Never persist the monotonic
         // timer origin, which may refer to a different boot after recovery.
         dos.writeInt(timeController.elapsedAt(GameClock.now()));
@@ -486,6 +489,7 @@ public class Game {
     public final void newGame() {
         tree = new GameTree(gameTextListener);
         timeController.reset();
+        fastReplies = false;
         pendingDrawOffer = false;
         updateTimeControl(true);
     }

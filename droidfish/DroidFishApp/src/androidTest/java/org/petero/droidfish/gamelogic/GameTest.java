@@ -63,9 +63,11 @@ public class GameTest extends TestCase {
         game.timeController.setCurrentMove(1, false, 62000, 60000);
         game.timeController.startTimer(1000);
         game.timeController.stopTimer(6500);
+        game.fastReplies = true;
         byte[] data = snapshot(game);
         for (int i = 0; i < 2; i++) {
             game = restorePaused(data, Game.STATE_VERSION);
+            assertTrue(game.fastReplies);
             assertFalse(game.currPos().whiteMove);
             assertFalse(game.timeController.clockRunning());
             assertEquals(62000, game.timeController.getRemainingTime(true, 500000));
@@ -75,8 +77,16 @@ public class GameTest extends TestCase {
         game.timeController.startTimer(500000);
         assertEquals(55500, game.timeController.moveMade(501000, true));
 
+        // A v6 snapshot ends in the same elapsed time, without the Quick Play flag.
+        byte[] v6 = Arrays.copyOf(data, data.length - 1);
+        System.arraycopy(data, data.length - 4, v6, v6.length - 4, 4);
+        Game previous = restorePaused(v6, 6);
+        assertFalse(previous.fastReplies);
+        assertEquals(54500, previous.timeController.getRemainingTime(false, 0));
+        assertEquals(game.currPos(), previous.currPos());
+
         // A v4 snapshot ends just after the time control settings.
-        Game older = restorePaused(Arrays.copyOf(data, data.length - 4), 4);
+        Game older = restorePaused(Arrays.copyOf(v6, v6.length - 4), 4);
         assertEquals(60000, older.timeController.getRemainingTime(false, 0));
         assertEquals(62000, older.timeController.getRemainingTime(true, 0));
         assertEquals(game.currPos(), older.currPos());

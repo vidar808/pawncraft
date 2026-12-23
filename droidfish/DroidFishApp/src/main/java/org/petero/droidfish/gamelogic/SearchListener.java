@@ -106,6 +106,9 @@ public interface SearchListener {
     /** Report engine error. */
     void reportEngineError(int instance, String errMsg);
 
+    /** A timed move search is now active. Deadline uses GameClock milliseconds. */
+    void notifyMoveDeadline(int id, long deadline);
+
     /** Report that engine has been initialized. */
     void notifyEngineInitialized();
 

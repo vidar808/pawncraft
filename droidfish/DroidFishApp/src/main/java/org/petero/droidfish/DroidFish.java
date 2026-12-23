@@ -2030,14 +2030,17 @@ public class DroidFish extends AppCompatActivity
         status.setAccessibilityLiveRegion(announce
                 ? View.ACCESSIBILITY_LIVE_REGION_POLITE : View.ACCESSIBILITY_LIVE_REGION_NONE);
         findViewById(R.id.testEngineConnection).setVisibility(s.reconnectStopped ? View.VISIBLE : View.GONE);
+        findViewById(R.id.moveProgress).setVisibility(s.thinking ? View.VISIBLE : View.GONE);
         String str;
         switch (s.state) {
         case ALIVE:
-            str = Integer.valueOf(s.moveNr).toString();
-            if (s.white)
-                str += ". " + getString(R.string.whites_move);
-            else
-                str += "... " + getString(R.string.blacks_move);
+            str = s.moveNr + (s.white ? ". " : "... ");
+            if (s.thinking) {
+                String side = getString(s.white ? R.string.white : R.string.black);
+                str += getString(R.string.thinking, side);
+            } else {
+                str += getString(s.white ? R.string.whites_move : R.string.blacks_move);
+            }
             if (s.moveRequested)
                 str += " · " + getString(R.string.move_requested);
             if (s.checkingConnection)
@@ -2047,7 +2050,6 @@ public class DroidFish extends AppCompatActivity
             if (s.reconnectStopped)
                 str += " · " + getString(R.string.conn_stopped);
             if (s.ponder) str += " (" + getString(R.string.ponder) + ")";
-            if (s.thinking) str += " (" + getString(R.string.thinking) + ")";
             if (s.analyzing) str += " (" + getString(R.string.analyzing) + ")";
             break;
         case WHITE_MATE:
@@ -3278,7 +3280,7 @@ public class DroidFish extends AppCompatActivity
 
     private void showQuickPlayDialog() {
         Dialog d = QuickPlayDialog.create(this, settings, quickPlayEloRange(),
-                                          (gameModePicked, elo, timeMs, incrementMs) -> {
+                                          (gameModePicked, elo, timeMs, incrementMs, fastReplies) -> {
             // Persist the game mode like startNewGame() does, so board flip,
             // auto-swap and app restarts use the Quick Play mode.
             Editor editor = settings.edit();
@@ -3295,7 +3297,7 @@ public class DroidFish extends AppCompatActivity
                 tcData.setTimeControl(timeControl, movesPerSession, timeIncrement);
             }
             speech.flushQueue();
-            ctrl.newGame(gameMode, tcData);
+            ctrl.newGame(gameMode, tcData, fastReplies);
             // Set strength through the controller (persisted in the engine's
             // options, and deferred until the engine is initialized if needed).
             ctrl.setStrength(elo != Integer.MAX_VALUE, elo);

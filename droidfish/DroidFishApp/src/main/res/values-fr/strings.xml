@@ -163,7 +163,7 @@ Lorsque que vous êtes sur batterie, il est recommandé de changer les paramètr
     <string name="whites_move">Trait aux Blancs</string>
     <string name="blacks_move">Trait aux Noirs</string>
     <string name="ponder">ponder</string>
-    <string name="thinking">en réflexion</string>
+    <string name="thinking">Les %1$s réfléchissent…</string>
     <string name="analyzing">analyse en cours</string>
     <string name="white_mate">Fin de la partie, les Blancs ont maté!</string>
     <string name="black_mate">Fin de la partie, les Noirs ont maté!</string>
@@ -236,6 +236,7 @@ Lorsque que vous êtes sur batterie, il est recommandé de changer les paramètr
     <string name="network_engine_config_error">Erreur de configuration du module réseau</string>
     <string name="invalid_network_port">Port réseau invalide</string>
     <string name="quick_play">Jeu rapide</string>
+    <string name="quick_play_fast_replies">Réponses rapides (~2,5\u00a0s)</string>
     <string name="start_game">Commencer</string>
     <string name="play_as">Jouer avec</string>
     <string name="engine_strength">Force du moteur</string>

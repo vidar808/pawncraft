@@ -163,7 +163,7 @@
     <string name="whites_move">Хід білих</string>
     <string name="blacks_move">Хід чорних</string>
     <string name="ponder">розважання</string>
-    <string name="thinking">обдумування</string>
+    <string name="thinking">%1$s думають…</string>
     <string name="analyzing">аналізування</string>
     <string name="white_mate">Партію закінчено, білі перемогли (мат чорним)!</string>
     <string name="black_mate">Партію закінчено, чорні перемогли (мат білим)!</string>
@@ -236,6 +236,7 @@
     <string name="network_engine_config_error">Помилка конфігурації мережевого рушія</string>
     <string name="invalid_network_port">Неприпустимий мережевий порт</string>
     <string name="quick_play">Швидка гра</string>
+    <string name="quick_play_fast_replies">Швидкі відповіді (~2,5\u00a0с)</string>
     <string name="start_game">Почати партію</string>
     <string name="play_as">Грати за</string>
     <string name="engine_strength">Сила рушія</string>

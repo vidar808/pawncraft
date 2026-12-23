@@ -163,7 +163,7 @@
     <string name="whites_move">白方走棋</string>
     <string name="blacks_move">黑方走棋</string>
     <string name="ponder">思考</string>
-    <string name="thinking">思考中</string>
+    <string name="thinking">%1$s思考中…</string>
     <string name="analyzing">分析中</string>
     <string name="white_mate">对局结束，白方将杀!</string>
     <string name="black_mate">对局结束，黑方将杀!</string>
@@ -236,6 +236,7 @@
     <string name="network_engine_config_error">网络引擎配置错误</string>
     <string name="invalid_network_port">网络端口无效</string>
     <string name="quick_play">快速对局</string>
+    <string name="quick_play_fast_replies">快速应招（约 2.5\u00a0秒）</string>
     <string name="start_game">开始对局</string>
     <string name="play_as">执子颜色</string>
     <string name="engine_strength">引擎强度</string>
