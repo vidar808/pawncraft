@@ -15,6 +15,7 @@ GROUPS = {
         "certificateIsConfirmedBeforeTheTokenIsSent", "firstCertificateIsShownBeforeTheTest",
     ]},
     "recovery": {"ConnectionTestTest": [
+        "idleDisconnectDuringBookLookupRecoversTheWaitingTurn",
         "importedConnectionIsTestedThenUsed", "pairedEngineIsNotUsedUnlessChosen",
         "repeatedFailureKeepsItsMessage", "failedGameLeadsToTheTestAndResumes",
         "interruptedTurnResumesFromSamePosition", "disconnectWhileThinkingKeepsPlayersMove",
