@@ -236,7 +236,7 @@
     <string name="network_engine_config_error">网络引擎配置错误</string>
     <string name="invalid_network_port">网络端口无效</string>
     <string name="quick_play">快速对局</string>
-    <string name="quick_play_fast_replies">快速应招（约 2.5 秒）</string>
+    <string name="quick_play_fast_replies">快速应招（约 2.5\u00a0秒）</string>
     <string name="start_game">开始对局</string>
     <string name="play_as">执子颜色</string>
     <string name="engine_strength">引擎强度</string>

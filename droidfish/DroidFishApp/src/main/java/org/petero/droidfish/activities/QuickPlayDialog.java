@@ -182,7 +182,8 @@ public class QuickPlayDialog {
             timing.setOrientation(LinearLayout.HORIZONTAL);
             int wrap = ViewGroup.LayoutParams.WRAP_CONTENT;
             timeSpinner.setLayoutParams(new LinearLayout.LayoutParams(0, wrap, 1));
-            fastReplies.setLayoutParams(new LinearLayout.LayoutParams(0, wrap, 1));
+            // Allow for the checkbox next to its label, even on 480 dp phones.
+            fastReplies.setLayoutParams(new LinearLayout.LayoutParams(0, wrap, 1.15f));
             float density = context.getResources().getDisplayMetrics().density;
             int width = Math.round(Math.min(600, config.screenWidthDp) * density);
             // AlertDialog installs its themed width when it creates the window.

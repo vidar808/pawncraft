@@ -236,7 +236,7 @@ Als uw telefoon op batterij werkt is het aan te raden om deze instellingen te wi
     <string name="network_engine_config_error">Netwerk engine configuratie fout</string>
     <string name="invalid_network_port">Ongeldige netwerk poort</string>
     <string name="quick_play">Snel spelen</string>
-    <string name="quick_play_fast_replies">Snelle zetten (~2,5 s)</string>
+    <string name="quick_play_fast_replies">Snelle zetten (~2,5\u00a0s)</string>
     <string name="start_game">Partij starten</string>
     <string name="play_as">Spelen met</string>
     <string name="engine_strength">Speelsterkte</string>
