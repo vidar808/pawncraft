@@ -236,6 +236,7 @@ Si está usted utilizando la batería, se recomienda que cambie los ajustes para
     <string name="network_engine_config_error">Error de configuración en el motor de la red</string>
     <string name="invalid_network_port">Puerto de red no válido</string>
     <string name="quick_play">Juego rápido</string>
+    <string name="quick_play_fast_replies">Jugadas rápidas (~2,5 s)</string>
     <string name="start_game">Iniciar partida</string>
     <string name="play_as">Jugar con</string>
     <string name="engine_strength">Fuerza del motor</string>

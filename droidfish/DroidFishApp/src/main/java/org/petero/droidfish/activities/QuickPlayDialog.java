@@ -22,9 +22,13 @@ import android.app.AlertDialog;
 import android.app.Dialog;
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.content.res.Configuration;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.ArrayAdapter;
+import android.widget.CheckBox;
+import android.widget.LinearLayout;
 import android.widget.RadioGroup;
 import android.widget.SeekBar;
 import android.widget.Spinner;
@@ -69,6 +73,7 @@ public class QuickPlayDialog {
     private static final int ELO_STEP = 10;
     private static final String PREF_ELO = "quickPlayElo";
     private static final String PREF_TIME = "quickPlayTimeIdx";
+    private static final String PREF_FAST_REPLIES = "quickPlayFastReplies";
     private static final String PREF_BLACK = "quickPlayBlack";
 
     /** Time control presets: time(ms), increment(ms). Labels: R.array.quick_play_time_labels. */
@@ -85,7 +90,7 @@ public class QuickPlayDialog {
 
     /** Callback when user starts a game. elo is Integer.MAX_VALUE for full strength. */
     public interface QuickPlayListener {
-        void onQuickPlay(int gameMode, int elo, int timeMs, int incrementMs);
+        void onQuickPlay(int gameMode, int elo, int timeMs, int incrementMs, boolean fastReplies);
     }
 
     /** Show the Quick Play dialog. */
@@ -98,6 +103,8 @@ public class QuickPlayDialog {
         TextView eloLabel = content.findViewById(R.id.quick_play_elo_label);
         Spinner timeSpinner = content.findViewById(R.id.quick_play_time);
 
+        CheckBox fastReplies = content.findViewById(R.id.quick_play_fast_replies);
+        fastReplies.setChecked(prefs.getBoolean(PREF_FAST_REPLIES, false));
         colorGroup.check(prefs.getBoolean(PREF_BLACK, false) ? R.id.quick_play_black
                                                              : R.id.quick_play_white);
 
@@ -156,15 +163,30 @@ public class QuickPlayDialog {
             SharedPreferences.Editor ed = prefs.edit();
             ed.putBoolean(PREF_BLACK, black);
             ed.putInt(PREF_TIME, idx);
+            ed.putBoolean(PREF_FAST_REPLIES, fastReplies.isChecked());
             if (range.supported)
                 ed.putInt(PREF_ELO, elo);
             ed.apply();
 
-            listener.onQuickPlay(gameMode, elo, TIME_VALUES[idx][0], TIME_VALUES[idx][1]);
+            listener.onQuickPlay(gameMode, elo, TIME_VALUES[idx][0], TIME_VALUES[idx][1],
+                                 fastReplies.isChecked());
         });
         builder.setNegativeButton(R.string.cancel, null);
 
-        return builder.create();
+        AlertDialog dialog = builder.create();
+        // Give the time controls one row on a short, wide phone so that
+        // the strength slider stays visible without shrinking touch targets.
+        Configuration config = context.getResources().getConfiguration();
+        if (config.screenHeightDp < 340 && config.screenWidthDp >= 500) {
+            LinearLayout timing = content.findViewById(R.id.quick_play_timing);
+            timing.setOrientation(LinearLayout.HORIZONTAL);
+            int wrap = ViewGroup.LayoutParams.WRAP_CONTENT;
+            timeSpinner.setLayoutParams(new LinearLayout.LayoutParams(0, wrap, 1));
+            fastReplies.setLayoutParams(new LinearLayout.LayoutParams(0, wrap, 1));
+            float density = context.getResources().getDisplayMetrics().density;
+            dialog.getWindow().setLayout(Math.round(Math.min(600, config.screenWidthDp) * density), wrap);
+        }
+        return dialog;
     }
 
     private static void updateStrength(TextView label, SeekBar slider, int elo) {

@@ -138,7 +138,8 @@ final class GameHistory {
         }
         String title = board.ctrl.checkpointTitle();
         submit(() -> {
-            CheckpointStore.SwitchBoard change = data -> switchBoard(data, outgoing);
+            int version = entry == null ? Game.STATE_VERSION : entry.version;
+            CheckpointStore.SwitchBoard change = data -> switchBoard(data, version, outgoing);
             long now = System.currentTimeMillis();
             boolean restored = entry == null
                     ? store.replace(snapshot, now, title, outgoing, change)
@@ -148,10 +149,10 @@ final class GameHistory {
     }
 
     // Only the worker waits. Keep subsequent writes behind this restore decision.
-    private boolean switchBoard(byte[] data, byte[] outgoing) {
+    private boolean switchBoard(byte[] data, int version, byte[] outgoing) {
         FutureTask<Boolean> change = new FutureTask<>(() -> {
             if (board.isDestroyed() || board.isFinishing() || board.ctrl.isGuiPaused() ||
-                    !board.ctrl.restoreCheckpoint(data, outgoing)) return false;
+                    !board.ctrl.restoreCheckpoint(data, version, outgoing)) return false;
             board.checkpointRestored();
             return true;
         });

@@ -29,6 +29,9 @@ GROUPS = {
         "promptPongKeepsThinking", "leavingAnalysisClearsConnectionCheck",
     ]},
     "probes": {"ConnectionTestTest": [
+        "fastReplyRequestsOneMoveWithoutChangingTheClock",
+        "fastReplyStartsAtPonderHitAndAllowsAnEarlyMove",
+        "fastReplyCannotStopAReplacementOrdinaryGame",
         "forceMoveKeepsCheckUntilContact", "promptAndLateReadyokKeepSameSearch",
         "unansweredProbeSurvivesRotationAndRetries",
     ]},

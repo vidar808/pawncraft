@@ -34,12 +34,14 @@ final class CheckpointStore {
         final long time;
         final Game.Change reason;
         final String title;
+        final int version;
 
-        private Entry(File file, long time, Game.Change reason, String title) {
+        private Entry(File file, long time, Game.Change reason, String title, int version) {
             this.file = file;
             this.time = time;
             this.reason = reason;
             this.title = title;
+            this.version = version;
         }
     }
 
@@ -147,8 +149,10 @@ final class CheckpointStore {
         long time = in.readLong();
         if (time != timestamp(file)) throw new IOException("Incorrect checkpoint time");
         try {
-            Entry entry = new Entry(file, time, Game.Change.valueOf(in.readUTF()), in.readUTF());
-            if (in.readInt() != Game.STATE_VERSION) throw new IOException("Incompatible checkpoint");
+            Entry entry = new Entry(file, time, Game.Change.valueOf(in.readUTF()), in.readUTF(), in.readInt());
+            // History began with v6. Keep those checkpoints readable across updates.
+            if (entry.version < 6 || entry.version > Game.STATE_VERSION)
+                throw new IOException("Incompatible checkpoint");
             return entry;
         } catch (IllegalArgumentException invalid) {
             throw new IOException("Unknown checkpoint reason", invalid);
@@ -161,7 +165,7 @@ final class CheckpointStore {
             try (DataInputStream in = new DataInputStream(new BufferedInputStream(new FileInputStream(file)))) {
                 entries.add(header(file, in));
             } catch (IOException damaged) {
-                entries.add(new Entry(file, timestamp(file), null, ""));
+                entries.add(new Entry(file, timestamp(file), null, "", 0));
             }
         }
         return entries;
@@ -172,7 +176,8 @@ final class CheckpointStore {
         CRC32 crc = new CRC32();
         try (DataInputStream in = new DataInputStream(new CheckedInputStream(
                 new BufferedInputStream(new FileInputStream(selected.file)), crc))) {
-            header(selected.file, in);
+            if (header(selected.file, in).version != selected.version)
+                throw new IOException("Checkpoint version changed");
             int size = in.readInt();
             if (size <= 0 || size > MAX_BYTES || size != in.available() - 4)
                 throw new IOException("Incomplete checkpoint");

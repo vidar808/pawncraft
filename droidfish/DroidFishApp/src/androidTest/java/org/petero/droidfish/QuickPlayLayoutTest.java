@@ -2,9 +2,11 @@ package org.petero.droidfish;
 
 import android.app.Dialog;
 import android.content.Context;
+import android.content.res.Configuration;
 import android.graphics.Rect;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.CheckBox;
 import android.widget.RadioGroup;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
@@ -27,7 +29,7 @@ public class QuickPlayLayoutTest {
         InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> {
             Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
             Dialog dialog = QuickPlayDialog.create(context, context.getSharedPreferences("quick-test", 0),
-                    QuickPlayDialog.EloRange.of(800, 2800), (m, e, t, i) -> { });
+                    QuickPlayDialog.EloRange.of(800, 2800), (m, e, t, i, fast) -> { });
             dialog.create();
             Spinner clock = dialog.findViewById(R.id.quick_play_time);
             SeekBar strength = dialog.findViewById(R.id.quick_play_elo);
@@ -55,7 +57,7 @@ public class QuickPlayLayoutTest {
         InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> {
             Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
             Dialog dialog = QuickPlayDialog.create(context, context.getSharedPreferences("quick-test", 0),
-                    QuickPlayDialog.EloRange.of(800, 2800), (m, e, t, i) -> { });
+                    QuickPlayDialog.EloRange.of(800, 2800), (m, e, t, i, fast) -> { });
             dialog.create();
             ScrollView form = dialog.findViewById(R.id.quick_play_choices);
             // Measure the form independently of the unshown window and its zero-size decor.
@@ -63,19 +65,49 @@ public class QuickPlayLayoutTest {
             Spinner clock = form.findViewById(R.id.quick_play_time);
             RadioGroup side = form.findViewById(R.id.quick_play_color);
             SeekBar strength = form.findViewById(R.id.quick_play_elo);
+            CheckBox fastReplies = form.findViewById(R.id.quick_play_fast_replies);
             resize(form, 260, 320);
+            assertVisible(fastReplies);
+            assertEquals(context.getString(R.string.quick_play_fast_replies), fastReplies.getText().toString());
+            assertTrue(fastReplies.getHeight() >= Math.round(48 * context.getResources().getDisplayMetrics().density));
+            fastReplies.setChecked(true);
             clock.setSelection(4);
             side.check(R.id.quick_play_black);
             strength.setProgress(100);
             resize(form, 360, 120);
             assertVisible(clock);
             assertVisible(clock.getSelectedView());
+            form.scrollTo(0, form.findViewById(R.id.quick_play_timing).getTop());
+            assertVisible(fastReplies);
             form.scrollTo(0, form.getChildAt(0).getHeight());
             assertVisible(strength);
             resize(form, 260, 320);
             assertEquals(4, clock.getSelectedItemPosition());
             assertEquals(R.id.quick_play_black, side.getCheckedRadioButtonId());
             assertEquals(100, strength.getProgress());
+            assertTrue(fastReplies.isChecked());
+        });
+    }
+
+    @Test public void shortLandscapeKeepsStrengthAndBothTimeControlsVisible() {
+        InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> {
+            Context app = InstrumentationRegistry.getInstrumentation().getTargetContext();
+            Configuration config = new Configuration(app.getResources().getConfiguration());
+            config.orientation = Configuration.ORIENTATION_LANDSCAPE;
+            config.screenWidthDp = 544;
+            config.screenHeightDp = 272;
+            config.fontScale = 1.3f;
+            Context context = app.createConfigurationContext(config);
+            Dialog dialog = QuickPlayDialog.create(context, context.getSharedPreferences("quick-test", 0),
+                    QuickPlayDialog.EloRange.of(800, 2800), (m, e, t, i, fast) -> { });
+            dialog.create();
+            ScrollView form = dialog.findViewById(R.id.quick_play_choices);
+            ((ViewGroup)form.getParent()).removeView(form);
+            resize(form, 512, 184);
+            assertVisible(form.findViewById(R.id.quick_play_time));
+            assertVisible(form.findViewById(R.id.quick_play_fast_replies));
+            assertVisible(form.findViewById(R.id.quick_play_color));
+            assertVisible(form.findViewById(R.id.quick_play_elo));
         });
     }
 

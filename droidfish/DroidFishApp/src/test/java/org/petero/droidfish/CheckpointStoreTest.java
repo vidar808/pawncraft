@@ -12,6 +12,7 @@ import java.io.InterruptedIOException;
 import java.io.RandomAccessFile;
 import java.nio.file.Files;
 import java.util.List;
+import java.util.zip.CRC32;
 
 import static org.junit.Assert.*;
 
@@ -28,6 +29,28 @@ public class CheckpointStoreTest {
 
     private void save(long time, int number) throws IOException {
         store.save(time, Game.Change.ANNOTATION, "Game " + number, new byte[] {(byte)number});
+    }
+
+    @Test public void previousCheckpointKeepsItsDecoderVersion() throws Exception {
+        save(NOW, 1);
+        CheckpointStore.Entry current = store.list(NOW).get(0);
+        assertEquals(Game.STATE_VERSION, current.version);
+        File file = dir.listFiles()[0];
+        try (RandomAccessFile out = new RandomAccessFile(file, "rw")) {
+            out.readLong();
+            out.readUTF();
+            out.readUTF();
+            out.writeInt(6);
+            CRC32 crc = new CRC32();
+            byte[] bytes = Files.readAllBytes(file.toPath());
+            crc.update(bytes, 0, bytes.length - 4);
+            out.seek(bytes.length - 4);
+            out.writeInt((int)crc.getValue());
+        }
+        assertThrows(IOException.class, () -> store.read(current, NOW));
+        CheckpointStore.Entry previous = store.list(NOW).get(0);
+        assertEquals(6, previous.version);
+        assertArrayEquals(new byte[]{1}, store.read(previous, NOW));
     }
 
     @Test public void newestTwentySurviveReopenAndEvictedSelectionCannotRetarget() throws Exception {

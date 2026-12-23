@@ -110,6 +110,7 @@ public class DroidComputerPlayer {
         boolean isSearch;       // True if regular search or ponder search
         boolean isAnalyze;      // True if analysis search
         boolean moveRequested;  // "stop" sent, but this search's move still counts
+        private int replyLimitMs; // Optional earlier request for bestmove. Zero uses normal UCI timing.
         int wTime;              // White remaining time, milliseconds
         int bTime;              // Black remaining time, milliseconds
         int wInc;               // White time increment per move, milliseconds
@@ -219,6 +220,10 @@ public class DroidComputerPlayer {
             sr.posHashList = null;
             sr.posHashListSize = 0;
             return sr;
+        }
+
+        public void setReplyLimit(int millis) {
+            replyLimitMs = millis;
         }
 
         // UCI needs a positive budget. Only the side to move spends time
@@ -415,12 +420,11 @@ public class DroidComputerPlayer {
             return;
 
         searchRequest.ponderHit();
-        if (engineState.state != MainState.PONDER)
-            searchRequest.startTime = GameClock.now();
+        searchRequest.startTime = GameClock.now();
 
         if (engineState.state == MainState.PONDER) {
             uciEngine.writeLineToEngine("ponderhit");
-            engineState.setState(MainState.SEARCH);
+            beginMoveSearch();
             pvModified = true;
             notifyGUI();
         }
@@ -640,6 +644,20 @@ public class DroidComputerPlayer {
             return SearchType.PONDER;
     }
 
+    private void beginMoveSearch() {
+        engineState.setState(MainState.SEARCH);
+        scheduleMoveDeadline();
+    }
+
+    /** Only go or ponderhit makes a move request possible. Use the original
+     *  turn time even after book lookup, engine startup or device sleep. */
+    public synchronized void scheduleMoveDeadline() {
+        SearchRequest sr = searchRequest;
+        if (engineState.state == MainState.SEARCH && sr != null && sr.replyLimitMs > 0 &&
+                engineState.searchId == sr.searchId && !sr.moveRequested)
+            listener.notifyMoveDeadline(sr.searchId, sr.startTime + sr.replyLimitMs);
+    }
+
     /** Determine what to do next when in idle state. */
     private void handleIdleState() {
         SearchRequest sr = searchRequest;
@@ -722,7 +740,10 @@ public class DroidComputerPlayer {
                 }
             }
             uciEngine.writeLineToEngine(goStr.toString());
-            engineState.setState((sr.ponderMove == null) ? MainState.SEARCH : MainState.PONDER);
+            if (sr.ponderMove == null)
+                beginMoveSearch();
+            else
+                engineState.setState(MainState.PONDER);
         } else { // Analyze
             StringBuilder posStr = new StringBuilder();
             posStr.append("position fen ");

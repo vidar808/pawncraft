@@ -16,6 +16,7 @@ GROUPS = {
         "whiteSettingsCallback", "blackSettingsCallback",
         "whiteSettingsClockAppliedByActualController", "blackSettingsClockAppliedByActualController",
         "differentEngineStrengthEndpoints", "unsupportedStrengthUsesFullStrength",
+        "fastRepliesDefaultOffAndOnlyStartSavesTheChoice",
         "rememberedChoicesAndCancelDoNotApplyNewChoices", "invalidSavedPresetFallsBackToFiveMinutes",
         "monotonicGameClockAdvancesDuringSleep",
     ]},

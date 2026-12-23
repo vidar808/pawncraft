@@ -3280,7 +3280,7 @@ public class DroidFish extends AppCompatActivity
 
     private void showQuickPlayDialog() {
         Dialog d = QuickPlayDialog.create(this, settings, quickPlayEloRange(),
-                                          (gameModePicked, elo, timeMs, incrementMs) -> {
+                                          (gameModePicked, elo, timeMs, incrementMs, fastReplies) -> {
             // Persist the game mode like startNewGame() does, so board flip,
             // auto-swap and app restarts use the Quick Play mode.
             Editor editor = settings.edit();
@@ -3297,7 +3297,7 @@ public class DroidFish extends AppCompatActivity
                 tcData.setTimeControl(timeControl, movesPerSession, timeIncrement);
             }
             speech.flushQueue();
-            ctrl.newGame(gameMode, tcData);
+            ctrl.newGame(gameMode, tcData, fastReplies);
             // Set strength through the controller (persisted in the engine's
             // options, and deferred until the engine is initialized if needed).
             ctrl.setStrength(elo != Integer.MAX_VALUE, elo);

@@ -29,6 +29,7 @@ import org.petero.droidfish.book.BookOptions;
 import org.petero.droidfish.book.HeldBookLookup;
 import org.petero.droidfish.engine.FakeChessServer;
 import org.petero.droidfish.gamelogic.TextIO;
+import org.petero.droidfish.gamelogic.TimeControlData;
 import org.petero.droidfish.engine.NetworkEngineFiles;
 import org.petero.droidfish.view.MoveListView;
 
@@ -603,6 +604,81 @@ public class ConnectionTestTest {
             assertEquals(View.ACCESSIBILITY_LIVE_REGION_POLITE,
                     app.findViewById(R.id.status).getAccessibilityLiveRegion());
         });
+    }
+
+    private DroidFish fastGame(boolean ponder) throws Exception {
+        server.holdFirstSearch = true;
+        server.answerPings = true;
+        DroidFish app = timedGame(0, ponder);
+        instrumentation.runOnMainSync(() -> {
+            TimeControlData tc = new TimeControlData();
+            tc.setTimeControl(900000, 0, 10000);
+            app.ctrl.newGame(new GameMode(GameMode.PLAYER_WHITE), tc, true);
+            app.ctrl.startGame();
+        });
+        await("engine ready", 10, app.ctrl::engineInitialized);
+        return app;
+    }
+
+    @Test public void fastReplyRequestsOneMoveWithoutChangingTheClock() throws Exception {
+        DroidFish app = fastGame(false);
+        long start = SystemClock.elapsedRealtime();
+        play(app, "g1f3");
+        await("active search", 10, server::hasHeldSearch);
+        String go = commands("go ").get(0);
+        assertTrue(go, go.startsWith("go wtime ") && go.contains(" btime "));
+        assertTrue(go, Integer.parseInt(go.split(" ")[4]) > 870000);
+        assertTrue(go, go.contains(" winc 10000 binc 10000"));
+        assertFalse(go, go.contains("movetime"));
+        await("automatic move request", 5, () -> !commands("stop").isEmpty());
+        long elapsed = SystemClock.elapsedRealtime() - start;
+        assertTrue("requested after " + elapsed + " ms", elapsed >= 2300 && elapsed < 5000);
+        assertMoveRequested(app);
+        instrumentation.runOnMainSync(app.ctrl::stopSearch);
+        server.sendToHeldSearch("bestmove g8f6");
+        awaitReply(app, "g1f3", "g8f6");
+        assertArrayEquals(new int[]{900000, 0, 10000}, app.ctrl.getTimeLimit());
+        assertEquals(1, commands("stop").size());
+    }
+
+    @Test public void fastReplyStartsAtPonderHitAndAllowsAnEarlyMove() throws Exception {
+        DroidFish app = fastGame(true);
+        play(app, "g1f3");
+        await("first search", 10, server::hasHeldSearch);
+        server.reply = "";
+        server.sendToHeldSearch("bestmove g8f6 ponder b1c3");
+        await("ponder search", 5, () -> commands("go ").size() == 2);
+        SystemClock.sleep(3000);
+        assertTrue(turn(app).contains(app.getString(R.string.ponder)));
+        assertTrue(commands("stop").isEmpty());
+        long hit = SystemClock.elapsedRealtime();
+        play(app, "b1c3");
+        await("ponder hit", 5, () -> !commands("ponderhit").isEmpty());
+        await("automatic move request after hit", 5, () -> !commands("stop").isEmpty());
+        assertTrue(SystemClock.elapsedRealtime() - hit >= 2300);
+        server.sendToHeldSearch("bestmove b8c6");
+        awaitReply(app, "g1f3", "g8f6", "b1c3", "b8c6");
+        assertEquals(1, commands("stop").size());
+    }
+
+    @Test public void fastReplyCannotStopAReplacementOrdinaryGame() throws Exception {
+        DroidFish app = fastGame(false);
+        play(app, "g1f3");
+        await("first search", 10, server::hasHeldSearch);
+        server.reply = "";
+        instrumentation.runOnMainSync(() -> {
+            app.ctrl.stopSearch();
+            app.ctrl.newGame(new GameMode(GameMode.PLAYER_WHITE), new TimeControlData());
+            app.ctrl.startGame();
+        });
+        server.sendToHeldSearch("bestmove g8f6");
+        play(app, "b1c3");
+        await("ordinary game search", 10, () -> commands("go ").size() == 2);
+        SystemClock.sleep(3000);
+        assertTrue(turn(app).endsWith(blackThinking(app)));
+        assertEquals(1, commands("stop").size());
+        server.sendToHeldSearch("bestmove b8c6");
+        awaitReply(app, "b1c3", "b8c6");
     }
 
     @Test public void forceMoveOnceUntilReplyAcrossRotation() throws Exception {
