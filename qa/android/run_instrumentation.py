@@ -28,6 +28,17 @@ DEFAULT_EXCLUDE = ["org.petero.droidfish.RemoteCapabilityTest",  # needs the Pyt
                    "org.petero.droidfish.tb.ProbeTest"]          # needs Syzygy fixture files
 
 
+def native_crashes(adb):
+    """Identify Pawncraft tombstones without clearing or saving the device log."""
+    result = adb("logcat", "-b", "crash", "-d", "-v", "threadtime", timeout=15)
+    if result.returncode:
+        raise RuntimeError("Cannot check the Android 5 crash buffer")
+    # Android 5 can retain records across runs. Include the log timestamp so
+    # that a new crash with a recycled PID is distinguishable from an old one.
+    return {line for line in result.stdout.splitlines()
+            if re.search(r"\bDEBUG\s*:\s+pid: \d+, tid: \d+, .*>>> " + re.escape(PACKAGE) + r" <<<$", line)}
+
+
 def run(serial, apk, test_apk, output, exclude=None, classes=None, runner_args=(), timeout=3600, log=print):
     """Install both APKs on "serial", run the suite, write the result files and
     return the summary dict (summary["ok"] tells whether everything passed)."""
@@ -74,6 +85,7 @@ def run(serial, apk, test_apk, output, exclude=None, classes=None, runner_args=(
     for item in runner_args:
         key, _, value = item.partition("=")
         command += ["-e", key, value]
+    before = native_crashes(adb) if api == 21 else set()
     p = adb(*command, RUNNER, timeout=timeout)
     raw = p.stdout + p.stderr
     (output / "instrumentation.txt").write_text(raw)
@@ -93,7 +105,15 @@ def run(serial, apk, test_apk, output, exclude=None, classes=None, runner_args=(
                    skipped=sum(c["code"] in (-3, -4) for c in cases),
                    excluded=[] if classes else exclude, classes=classes,
                    completed=bool(ok) or "FAILURES!!!" in raw)
-    summary["ok"] = bool(cases) and not failed and summary["completed"]
+    if api == 21:
+        # The Android 5 runner can print OK just before its process crashes.
+        # Give debuggerd time to write the process identity to the crash buffer.
+        time.sleep(1)
+        if native_crashes(adb) - before:
+            summary["native_crash"] = True
+            log(f"{serial}: new {PACKAGE} native crash during instrumentation")
+    summary["ok"] = (bool(cases) and not failed and summary["completed"]
+                     and not summary.get("native_crash") and p.returncode == 0)
     (output / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
     if not summary["completed"]:
         log(f"{serial}: instrumentation did not complete (process crash?)\n" + raw[-3000:])
