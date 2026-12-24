@@ -4,14 +4,9 @@ import android.app.Activity;
 import android.app.Instrumentation;
 import android.content.Intent;
 import android.content.res.Configuration;
-import android.content.res.Resources;
 import android.net.Uri;
-import android.os.Bundle;
-import android.os.SystemClock;
 import android.util.TypedValue;
-import android.view.KeyEvent;
 import android.view.View;
-import android.view.ViewTreeObserver;
 import android.widget.ArrayAdapter;
 import android.widget.LinearLayout;
 import android.widget.ListView;
@@ -19,11 +14,8 @@ import android.widget.TextView;
 
 import androidx.core.content.FileProvider;
 import androidx.core.view.ViewCompat;
-import androidx.core.view.WindowInsetsCompat;
-import androidx.test.espresso.ViewAssertion;
 import androidx.test.espresso.intent.Intents;
 
-import org.hamcrest.Matcher;
 import org.junit.Before;
 import org.junit.Rule;
 import org.junit.Test;
@@ -48,7 +40,6 @@ import static androidx.test.espresso.action.ViewActions.scrollTo;
 import static androidx.test.espresso.assertion.ViewAssertions.matches;
 import static androidx.test.espresso.intent.matcher.IntentMatchers.hasAction;
 import static androidx.test.espresso.matcher.RootMatchers.isDialog;
-import static androidx.test.espresso.matcher.ViewMatchers.hasFocus;
 import static androidx.test.espresso.matcher.ViewMatchers.isCompletelyDisplayed;
 import static androidx.test.espresso.matcher.ViewMatchers.isDisplayed;
 import static androidx.test.espresso.matcher.ViewMatchers.isEnabled;
@@ -117,127 +108,34 @@ public class GameLibraryTest extends BoardTestFixture {
                 .check(matches(isDisplayed())));
     }
 
-    private static String focusName(View focus) {
-        if (focus == null) return "none";
-        try {
-            return focus.getResources().getResourceEntryName(focus.getId());
-        } catch (Resources.NotFoundException e) {
-            // An unnamed layout can take focus when a tap misses the editor.
-            return focus.getClass().getSimpleName();
-        }
-    }
-
-    // Record the actual focus and check the target in the same UI thread callback.
-    private ViewAssertion traceFocus(String phase, Matcher<View> expected) {
-        return (view, error) -> {
-            if (error != null) throw error;
-            View root = view.getRootView();
-            WindowInsetsCompat insets = ViewCompat.getRootWindowInsets(root);
-            Bundle evidence = new Bundle();
-            evidence.putString("libraryFocus", SystemClock.uptimeMillis() + " " + phase +
-                    " target=" + focusName(view) +
-                    " focus=" + focusName(root.findFocus()) + " window=" + root.hasWindowFocus() +
-                    " touch=" + root.isInTouchMode() + " ime=" +
-                    (insets == null ? "unknown" : insets.isVisible(WindowInsetsCompat.Type.ime())));
-            instrumentation.sendStatus(2, evidence);
-            matches(expected).check(view, null);
-        };
-    }
-
-    private View lastTabStop;
-
-    private void tapSearch() throws TimeoutException {
-        // Let the dialog settle before aiming at the editor.
-        automation.waitForIdle(250, 5000);
-        onView(withId(R.id.library_search)).inRoot(isDialog())
-                .check(traceFocus("before tap", isCompletelyDisplayed()))
-                .perform(click())
-                .check((view, error) -> {
-                    traceFocus("after tap", hasFocus()).check(view, error);
-                    lastTabStop = view;
-                });
-    }
-
-    private void sendTab(boolean reverse) {
-        long now = SystemClock.uptimeMillis();
-        // Send the full Shift chord when leaving an editor with an active input method.
-        int shift = reverse ? KeyEvent.META_SHIFT_ON | KeyEvent.META_SHIFT_LEFT_ON : 0;
-        if (reverse) instrumentation.sendKeySync(new KeyEvent(now, now, KeyEvent.ACTION_DOWN,
-                KeyEvent.KEYCODE_SHIFT_LEFT, 0, shift));
-        try {
-            for (int action : new int[]{KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP})
-                instrumentation.sendKeySync(new KeyEvent(now, SystemClock.uptimeMillis(), action,
-                        KeyEvent.KEYCODE_TAB, 0, shift));
-        } finally {
-            if (reverse) instrumentation.sendKeySync(new KeyEvent(now, SystemClock.uptimeMillis(),
-                    KeyEvent.ACTION_UP, KeyEvent.KEYCODE_SHIFT_LEFT, 0));
-        }
-    }
-
-    // An idle main queue can precede the IME returning Tab to the dialog.
-    // Observe the transition and the settled window without repeating the key.
-    private void tabTo(int id, boolean reverse) throws InterruptedException {
-        View source = lastTabStop;
-        CountDownLatch moved = new CountDownLatch(1);
-        View[] first = new View[1];
-        ViewTreeObserver.OnGlobalFocusChangeListener listener = (old, next) -> {
-            if (next == null || next == source) return;
-            if (first[0] == null) first[0] = next;
-            if (next.getId() == id) moved.countDown();
-        };
-        instrumentation.runOnMainSync(() ->
-                source.getViewTreeObserver().addOnGlobalFocusChangeListener(listener));
-        long start = SystemClock.uptimeMillis();
-        boolean observed;
-        try {
-            sendTab(reverse);
-            observed = moved.await(2, TimeUnit.SECONDS);
-        } finally {
-            instrumentation.runOnMainSync(() ->
-                    source.getViewTreeObserver().removeOnGlobalFocusChangeListener(listener));
-        }
-        String phase = (reverse ? "Shift+Tab" : "Tab") + " from=" + focusName(source)
-                + " first=" + focusName(first[0]) + " elapsedMs=" + (SystemClock.uptimeMillis() - start);
-        TestWindows.retry(() -> onView(withId(id)).inRoot(TestWindows.focusedDialog())
-                .check((view, error) -> {
-                    traceFocus(phase, hasFocus()).check(view, error);
-                    assertTrue(phase, observed);
-                    // GameLibrary.tabOrder selects the header row before it focuses
-                    // Stats at pre-draw. ListView can first focus its Select button.
-                    boolean headerRestore = source.getId() == R.id.library_games
-                            && id == R.id.library_stats && first[0].getId() == R.id.library_select;
-                    if (!headerRestore) assertSame(phase, view, first[0]);
-                    lastTabStop = view;
-                }));
-    }
-
     @Test public void tabVisitsLibraryActionsAndLeavesTheGameList() throws Exception {
         try (LibraryStore db = store()) {
             assertEquals(2, db.add(A + "\n" + B));
         }
         String before = activity.ctrl.libraryPgn();
         open();
-        tapSearch();
-        tabTo(R.id.library_files, true);
+        LibraryInput input = new LibraryInput(instrumentation, automation);
+        input.tapSearch();
+        input.tabTo(R.id.library_files, true);
         // A full-screen keyboard can still cover Search as Files gains focus.
         // Dismiss it between visits. Each Tab still follows a real editor tap.
         TestWindows.hideKeyboard();
-        tapSearch();
-        tabTo(R.id.library_favorites, false);
+        input.tapSearch();
+        input.tabTo(R.id.library_favorites, false);
         for (int id : new int[]{R.id.library_select, R.id.library_filters, R.id.library_stats,
                 R.id.library_games, android.R.id.button2, android.R.id.button1,
                 R.id.library_files, R.id.library_search})
-            tabTo(id, false);
-        tabTo(R.id.library_files, true);
-        tabTo(android.R.id.button1, true);
-        tabTo(android.R.id.button2, true);
-        tabTo(R.id.library_games, true);
-        tabTo(R.id.library_stats, true);
+            input.tabTo(id, false);
+        input.tabTo(R.id.library_files, true);
+        input.tabTo(android.R.id.button1, true);
+        input.tabTo(android.R.id.button2, true);
+        input.tabTo(R.id.library_games, true);
+        input.tabTo(R.id.library_stats, true);
 
         onView(withId(R.id.library_search)).inRoot(isDialog()).perform(replaceText("Anna"));
-        tapSearch();
-        tabTo(R.id.library_favorites, false);
-        tabTo(R.id.library_search, true);
+        input.tapSearch();
+        input.tabTo(R.id.library_favorites, false);
+        input.tabTo(R.id.library_search, true);
         // On short screens the keyboard can cover Cancel even when Espresso
         // considers the entire button visible inside the dialog window.
         TestWindows.hideKeyboard();

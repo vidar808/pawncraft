@@ -1,6 +1,7 @@
 package org.petero.droidfish;
 
 import android.graphics.Rect;
+import android.os.SystemClock;
 import android.view.KeyEvent;
 import android.view.View;
 import android.widget.LinearLayout;
@@ -69,6 +70,39 @@ public class LibraryStatsTest extends BoardTestFixture {
         awaitWindow();
     }
 
+    // The PGN review stays open underneath Replay. A Back consumed by an input
+    // method or sent to the wrong window must not be mistaken for a return.
+    private void backToReview(String game) throws InterruptedException {
+        LibraryInput input = new LibraryInput(instrumentation, automation);
+        View[] replay = new View[1];
+        onView(withId(R.id.replay_surface)).inRoot(TestWindows.focusedDialog())
+                .check((view, error) -> {
+                    input.traceFocus("before Back", isDisplayed()).check(view, error);
+                    replay[0] = view.getRootView();
+                });
+        CountDownLatch dismissed = new CountDownLatch(1);
+        View.OnAttachStateChangeListener listener = new View.OnAttachStateChangeListener() {
+            @Override public void onViewAttachedToWindow(View v) {}
+            @Override public void onViewDetachedFromWindow(View v) { dismissed.countDown(); }
+        };
+        View dialogRoot = replay[0];
+        main(() -> dialogRoot.addOnAttachStateChangeListener(listener));
+        long start = SystemClock.uptimeMillis();
+        try {
+            onView(allOf(isRoot(), hasDescendant(withId(R.id.replay_surface))))
+                    .inRoot(TestWindows.focusedDialog()).perform(pressBack());
+            assertTrue("Replay remained attached after Back", dismissed.await(5, TimeUnit.SECONDS));
+        } finally {
+            main(() -> {
+                dialogRoot.removeOnAttachStateChangeListener(listener);
+                input.record("after Back elapsedMs=" + (SystemClock.uptimeMillis() - start), dialogRoot);
+            });
+        }
+        awaitWindow();
+        TestWindows.retry(() -> onView(withText(game)).inRoot(TestWindows.focusedDialog())
+                .check(input.traceFocus("returned to review", isDisplayed())));
+    }
+
     private void tap(int id) {
         TestWindows.retry(() -> onView(allOf(withId(id), isDisplayed())).inRoot(isDialog())
                 .check(matches(isEnabled())));
@@ -119,22 +153,23 @@ public class LibraryStatsTest extends BoardTestFixture {
         }).perform(click());
     }
 
-    private void checkFilteredActions() {
+    private void checkFilteredActions() throws InterruptedException, TimeoutException {
         tap(R.id.library_undo);
         visible("Undo last batch edit (2)");
         tap(android.R.id.button2);
-        tap(R.id.library_search);
+        LibraryInput input = new LibraryInput(instrumentation, automation);
+        input.tapSearch();
         TestWindows.hideKeyboard();
         awaitWindow();
         for (int id : new int[]{R.id.library_favorites, R.id.library_select,
                 R.id.library_filters, R.id.library_stats, R.id.library_undo}) {
-            instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_TAB);
-            onView(withId(id)).inRoot(isDialog()).check(matches(hasFocus()));
+            input.tabTo(id, false);
             if (id == R.id.library_stats) {
                 instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_ENTER);
                 overall(R.id.stats_total, "2 finished · 1 unfinished");
                 returnFromDialog();
-                onView(withId(id)).inRoot(isDialog()).check(matches(hasFocus()));
+                onView(withId(id)).inRoot(TestWindows.focusedDialog())
+                        .check(input.traceFocus("after Stats", hasFocus()));
             }
         }
         instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_ENTER);
@@ -536,8 +571,7 @@ public class LibraryStatsTest extends BoardTestFixture {
         visible("Starting position");
         checkBoard("e2", Piece.WPAWN, true);
         tap(R.id.replay_next);
-        returnFromDialog();
-        visible(game);
+        backToReview(game);
         openReplay();
         checkBoard("e2", Piece.WPAWN, false);
         tap(R.id.replay_done);
