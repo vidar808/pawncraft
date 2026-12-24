@@ -7,6 +7,11 @@ name: Android emulator tests
 
 on:
   workflow_dispatch:
+    inputs:
+      library_cold_start:
+        description: Also check library Tab and Replay on three fresh 16 KB emulators
+        type: boolean
+        default: false
   schedule:
     - cron: '17 9 * * 1'   # weekly
   push:
@@ -118,5 +123,47 @@ jobs:
         if: always()
         with:
           name: results-api${{ matrix.api }}-${{ matrix.target }}
+          path: results/
+          retention-days: 14
+
+  library-input:
+    if: github.event_name == 'workflow_dispatch' && inputs.library_cold_start
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        selection: [tab, replay, pair]
+    name: library first launch / ${{ matrix.selection }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: apks
+          path: apks
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          target: google_apis_ps16k
+          arch: x86_64
+          profile: pixel_5
+          sdcard-path-or-size: 1024M
+          ram-size: 3072M
+          disk-size: 6000M
+          disable-animations: true
+          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect
+          script: python3 qa/android/library_input.py ${{ matrix.selection }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: library-first-${{ matrix.selection }}
           path: results/
           retention-days: 14
