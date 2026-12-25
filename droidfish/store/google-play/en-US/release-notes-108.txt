@@ -1,0 +1,5 @@
+The turn line now shows which side is thinking while the computer chooses a move, even when it plays first.
+
+Want a quicker game? Turn on Fast replies in Quick Play. It asks the computer for its best move so far after about 2.5 seconds. Some replies can take longer. Your clock and strength settings stay the same, though shorter searches can make the computer play less strongly.
+
+The option is off by default. Quick Play saves your choice when you tap Start Game.
