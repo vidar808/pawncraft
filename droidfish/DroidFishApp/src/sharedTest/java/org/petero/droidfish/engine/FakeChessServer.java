@@ -12,8 +12,11 @@ import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
+import javax.net.ssl.KeyManager;
 import javax.net.ssl.KeyManagerFactory;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.SSLSocket;
@@ -120,27 +123,54 @@ public final class FakeChessServer implements AutoCloseable {
         disconnectPlayers();
     }
 
-    public static String fingerprint(String keyStore) throws Exception {
-        byte[] der = load(keyStore).getCertificate(keyStore).getEncoded();
-        StringBuilder sb = new StringBuilder();
-        for (byte b : MessageDigest.getInstance("SHA-256").digest(der))
-            sb.append(sb.length() == 0 ? "" : ":").append(String.format("%02X", b));
-        return sb.toString();
+    // Repeated PKCS12 loads can outpace the Android 5 digest finalizer. Decode
+    // each bundled test identity once, even when clients connect concurrently.
+    private static final Map<String, Identity> identities = new HashMap<>();
+
+    private static final class Identity {
+        final String fingerprint;
+        final KeyManager[] managers;
+
+        Identity(String name) throws Exception {
+            KeyStore ks = KeyStore.getInstance("PKCS12");
+            try (InputStream in = FakeChessServer.class.getResourceAsStream("/test-" + name + ".p12")) {
+                if (in == null)
+                    throw new IOException("Missing test identity: " + name);
+                ks.load(in, "testing".toCharArray());
+            }
+            byte[] der = ks.getCertificate(name).getEncoded();
+            StringBuilder sb = new StringBuilder();
+            for (byte b : MessageDigest.getInstance("SHA-256").digest(der))
+                sb.append(sb.length() == 0 ? "" : ":").append(String.format("%02X", b));
+            fingerprint = sb.toString();
+            KeyManagerFactory kmf = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
+            kmf.init(ks, "testing".toCharArray());
+            managers = kmf.getKeyManagers();
+        }
     }
 
-    private static KeyStore load(String name) throws Exception {
-        KeyStore ks = KeyStore.getInstance("PKCS12");
-        try (InputStream in = FakeChessServer.class.getResourceAsStream("/test-" + name + ".p12")) {
-            ks.load(in, "testing".toCharArray());
+    private static synchronized Identity identity(String name) throws Exception {
+        Identity value = identities.get(name);
+        if (value == null) {
+            value = new Identity(name);
+            identities.put(name, value);
         }
-        return ks;
+        return value;
+    }
+
+    public static String fingerprint(String keyStore) throws Exception {
+        return identity(keyStore).fingerprint;
+    }
+
+    // Only the server identity is shared. Session state belongs to one connection.
+    static SSLContext serverContext(String keyStore) throws Exception {
+        SSLContext context = SSLContext.getInstance("TLS");
+        context.init(identity(keyStore).managers.clone(), null, null);
+        return context;
     }
 
     static Socket startTls(Socket s, String keyStore) throws Exception {
-        KeyManagerFactory kmf = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
-        kmf.init(load(keyStore), "testing".toCharArray());
-        SSLContext context = SSLContext.getInstance("TLS");
-        context.init(kmf.getKeyManagers(), null, null);
+        SSLContext context = serverContext(keyStore);
         SSLSocket tls = (SSLSocket)context.getSocketFactory().createSocket(s, null, s.getPort(), true);
         tls.setUseClientMode(false);
         tls.startHandshake();
