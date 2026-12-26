@@ -41,12 +41,12 @@ def main():
     summary = run(SERIAL, paths["app.pawncraft"], paths["app.pawncraft.test"], out,
                   classes=",".join(WINDOW if isolated else PREFIX),
                   runner_args=["listener=" + PACKAGE + "HeapListener"], timeout=1800)
+    if not summary["ok"] or summary["api"] != 21 or summary["skipped"]:
+        raise RuntimeError("Expected a complete API 21 pass without skips")
     raw = (out / "instrumentation.txt").read_text()
     cases = [c["classname"] + "#" + c["name"] for c in device_cases(raw)]
     samples = re.findall(r"^INSTRUMENTATION_STATUS: heapBytes=(\S+) (\d+)$", raw, re.M)
     print(f"{len(cases)} cases, {len(samples)} heap samples", flush=True)
-    if not summary["ok"] or summary["api"] != 21 or summary["skipped"]:
-        raise RuntimeError("Expected a complete API 21 pass without skips")
     if [name for name, _ in samples] != cases:
         raise RuntimeError("Expected one heap sample at the start of each case")
     if isolated:
