@@ -4,6 +4,7 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import shlex
 import subprocess
 
 from capability_support import APK_PATHS, device_cases, digest
@@ -38,9 +39,15 @@ def main():
     out.mkdir()
     hashes = {name: digest(path) for name, path in paths.items()}
     (out / "apks.json").write_text(json.dumps(hashes, indent=2) + "\n")
+    args = ["listener=" + PACKAGE + "HeapListener"]
+    if not isolated:
+        # AndroidJUnitRunner 1.5.2 puts explicit classes in a HashSet. Filter
+        # normal discovery instead so the board tests precede connections.
+        # adb shell joins its arguments before invoking the device shell.
+        pattern = "^(?:" + "|".join(map(re.escape, PREFIX)) + ")#"
+        args.append("tests_regex=" + shlex.quote(pattern))
     summary = run(SERIAL, paths["app.pawncraft"], paths["app.pawncraft.test"], out,
-                  classes=",".join(WINDOW if isolated else PREFIX),
-                  runner_args=["listener=" + PACKAGE + "HeapListener"], timeout=1800)
+                  classes=",".join(WINDOW) if isolated else None, runner_args=args, timeout=1800)
     if not summary["ok"] or summary["api"] != 21 or summary["skipped"]:
         raise RuntimeError("Expected a complete API 21 pass without skips")
     raw = (out / "instrumentation.txt").read_text()
