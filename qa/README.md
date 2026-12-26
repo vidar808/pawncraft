@@ -101,6 +101,10 @@ Instrumentation tests must run on the minimum SDK: avoid `java.nio.file`, `File.
 
 The [Android emulator workflow](../.github/workflows/android-emulator.yml) builds once and runs the suite on API 21, 30, 36 and the 16 KB image with `qa/android/run_instrumentation.py`, which needs only adb and the prebuilt APKs. It runs on pushes that touch the app or Android QA, weekly, and on demand.
 
+For [#109](https://github.com/vidar808/pawncraft/issues/109), dispatch the same workflow with `connection_memory=true`. Two additional fresh API 21 emulators run cases 57–60 alone and the original first 64 cases through the end of the connection tests. The order check uses the first attempt of [the 108 merge](https://github.com/vidar808/pawncraft/actions/runs/51758524987/job/160011748090). If the suite changes, review the ordered case list before changing the comparison. Compare `apks.json` across jobs and inspect `heapBytes` in each instrumentation log. These samples measure used Java heap at test start, without forcing collection. They do not measure native allocations or peak usage between tests.
+
+An instrumentation timeout fails the job. Check `summary.json` for the active test if known, `instrumentation.txt` for partial output, and `junit.xml` for completed cases. The runner also requests `meminfo.txt` if the device still responds.
+
 UI tests wait for window focus, for a finished activity to be destroyed, and for each menu or dialog a click opens (`TestWindows` in the test sources). On a loaded device these steps take longer than Espresso's idle check covers, which is how the Android 5 quick-play clock test failed once. Before calling a test flaky, run it in a loop under load: start 20 busy host processes and repeat one class with `adb shell am instrument -w -r -e class ...` (one `am instrument` per device at a time: a second one force-stops the first).
 
 ### ARM engines under translation

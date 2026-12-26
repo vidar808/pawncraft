@@ -55,18 +55,34 @@ def install():
 
 def device_cases(raw):
     """Parse actual per-test completion codes, including a failing run's cases."""
-    current, cases = {}, []
+    return device_progress(raw)[0]
+
+
+def device_progress(raw, *, partial=False):
+    """Return completed cases and the last start without a matching finish."""
+    if partial:
+        # A timeout can cut through the status code itself (e.g. "-").
+        raw = raw[:raw.rfind("\n") + 1]
+    current, cases, active = {}, [], None
     for line in raw.splitlines():
         if line.startswith("INSTRUMENTATION_STATUS: "):
             key, _, value = line[len("INSTRUMENTATION_STATUS: "):].partition("=")
             current[key] = value
         elif line.startswith("INSTRUMENTATION_STATUS_CODE: "):
             code = int(line.rsplit(": ", 1)[1])
-            if code <= 0 and "class" in current and "test" in current:
+            if "class" not in current or "test" not in current:
+                current = {}
+                continue
+            name = current["class"] + "#" + current["test"]
+            if code == 1:
+                active = name
+            elif code <= 0:
+                if active == name:
+                    active = None
                 cases.append(dict(classname=current["class"], name=current["test"], code=code,
                                   message=current.get("stack", current.get("stream", ""))))
             current = {}
-    return cases
+    return cases, active
 
 
 def instrumentation(name, classes, extra=(), timeout=180):
@@ -90,12 +106,17 @@ def _device_run(selectors, extra, timeout):
     command = ["shell", "am", "instrument", "-w", "-r", "-e", "class", ",".join(selectors), *extra, RUNNER]
     try:
         p = adb(*command, timeout=timeout)
-        return p.returncode, p.stdout + p.stderr
+        return p.returncode, p.stdout, p.stderr
     except subprocess.TimeoutExpired as e:
-        # subprocess can provide partial output as bytes even in text mode.
-        def text(value):
-            return value.decode(errors="replace") if isinstance(value, bytes) else value or ""
-        return None, text(e.stdout) + text(e.stderr)
+        return None, *timeout_output(e)
+
+
+def timeout_output(error):
+    # TimeoutExpired can hold bytes even in text mode. Preserve incomplete
+    # stdout separately from stderr so diagnostics cannot finish a status line.
+    def text(value):
+        return value.decode(errors="replace") if isinstance(value, bytes) else value or ""
+    return text(error.stdout), text(error.stderr)
 
 
 def _run(name, groups, extra, timeout, *, exact):
@@ -114,11 +135,12 @@ def _run(name, groups, extra, timeout, *, exact):
                 log.write(f"--- {group} (limit {timeout}s) ---\n")
                 log.flush()
             started = time.monotonic()
-            code, raw = _device_run(selectors, extra, timeout)
+            code, stdout, stderr = _device_run(selectors, extra, timeout)
+            raw = stdout + stderr
             seconds = round(time.monotonic() - started, 3)
             log.write(raw)
             log.flush()
-            completed = device_cases(raw)
+            completed, _ = device_progress(stdout if code is None else raw, partial=code is None)
             cases.extend(completed)
             actual = [c["classname"] + "#" + c["name"] for c in completed]
             counts = re.findall(r"^OK \((\d+) tests?\)\s*$", raw, re.MULTILINE)
