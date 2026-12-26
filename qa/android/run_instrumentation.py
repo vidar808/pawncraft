@@ -20,7 +20,7 @@ import time
 import xml.etree.ElementTree as ET
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from capability_support import device_cases  # noqa: E402  (same parser as the QA driver)
+from capability_support import device_progress, timeout_output  # noqa: E402  (same parser as the QA driver)
 
 PACKAGE = "app.pawncraft"
 RUNNER = PACKAGE + ".test/org.petero.droidfish.DroidFishTestRunner"  # grants permissions
@@ -86,10 +86,18 @@ def run(serial, apk, test_apk, output, exclude=None, classes=None, runner_args=(
         key, _, value = item.partition("=")
         command += ["-e", key, value]
     before = native_crashes(adb) if api == 21 else set()
-    p = adb(*command, RUNNER, timeout=timeout)
-    raw = p.stdout + p.stderr
+    started = time.monotonic()
+    try:
+        p = adb(*command, RUNNER, timeout=timeout)
+        stdout, stderr, returncode = p.stdout, p.stderr, p.returncode
+    except subprocess.TimeoutExpired as error:
+        stdout, stderr = timeout_output(error)
+        returncode = None
+    elapsed = round(time.monotonic() - started, 3)
+    timed_out = returncode is None
+    raw = stdout + stderr
     (output / "instrumentation.txt").write_text(raw)
-    cases = device_cases(raw)
+    cases, active = device_progress(stdout if timed_out else raw, partial=timed_out)
     suite = ET.Element("testsuite", name=f"instrumentation-api{api}", tests=str(len(cases)))
     for case in cases:
         node = ET.SubElement(suite, "testcase", classname=case["classname"], name=case["name"])
@@ -104,8 +112,11 @@ def run(serial, apk, test_apk, output, exclude=None, classes=None, runner_args=(
     summary = dict(serial=serial, api=api, tests=len(cases), failed=failed,
                    skipped=sum(c["code"] in (-3, -4) for c in cases),
                    excluded=[] if classes else exclude, classes=classes,
-                   completed=bool(ok) or "FAILURES!!!" in raw)
-    if api == 21:
+                   elapsed_seconds=elapsed,
+                   completed=not timed_out and (bool(ok) or "FAILURES!!!" in raw))
+    if timed_out:
+        summary.update(timed_out=True, active_test=active)
+    elif api == 21:
         # The Android 5 runner can print OK just before its process crashes.
         # Give debuggerd time to write the process identity to the crash buffer.
         time.sleep(1)
@@ -113,9 +124,18 @@ def run(serial, apk, test_apk, output, exclude=None, classes=None, runner_args=(
             summary["native_crash"] = True
             log(f"{serial}: new {PACKAGE} native crash during instrumentation")
     summary["ok"] = (bool(cases) and not failed and summary["completed"]
-                     and not summary.get("native_crash") and p.returncode == 0)
+                     and not summary.get("native_crash") and returncode == 0)
     (output / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
-    if not summary["completed"]:
+    if timed_out:
+        log(f"{serial}: timed out after {elapsed}s, active test: {active}")
+        # The guest can be unresponsive. Only ask for diagnostics after saving the reports.
+        try:
+            info = adb("shell", "dumpsys", "meminfo", PACKAGE, timeout=15)
+            if info.returncode == 0 and info.stdout:
+                (output / "meminfo.txt").write_text(info.stdout)
+        except (OSError, subprocess.SubprocessError, UnicodeError) as error:
+            log(f"{serial}: memory diagnostics unavailable: {error}")
+    elif not summary["completed"]:
         log(f"{serial}: instrumentation did not complete (process crash?)\n" + raw[-3000:])
     return summary
 

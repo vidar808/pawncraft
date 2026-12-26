@@ -1,7 +1,9 @@
 """Check Android evidence without a device, including subprocess failures."""
 import json
+import os
 import re
 import subprocess
+import sys
 from types import SimpleNamespace
 
 import pytest
@@ -246,3 +248,60 @@ def test_api21_late_native_crash(tmp_path, monkeypatch, new_record, passed):
     assert summary["completed"] and summary["tests"] == 1
     assert summary.get("native_crash", False) is not passed
     assert "pid:" not in (tmp_path / "summary.json").read_text()
+
+
+@pytest.mark.parametrize(("output", "tests", "failures", "active"), [
+    (None, 0, 0, None),
+    (status("done") + "OK (1 test)\n", 1, 0, None),
+    (status("done", 1) + status("done"), 1, 0, None),
+    ((status("broken", -2) + status("slow", 1) + status("slow", 2)).encode(), 1, 1, CLASS + "#slow"),
+    ((status("done") + status("slow", 1) + status("slow", -2)[:-2]).encode(), 1, 0, CLASS + "#slow"),
+])
+def test_timeout_reports_survive_an_unresponsive_guest(tmp_path, monkeypatch, output, tests, failures, active):
+    from qa.android import run_instrumentation as runner
+
+    def execute(cmd, **kwargs):
+        if "getprop" in cmd:
+            return result("21")
+        if "install" in cmd:
+            return result("Success")
+        if "instrument" in cmd:
+            raise subprocess.TimeoutExpired(cmd, kwargs["timeout"], output, stderr=b"adb error\xff\n")
+        if "meminfo" in cmd:
+            assert (tmp_path / "summary.json").is_file()
+            raise subprocess.TimeoutExpired(cmd, kwargs["timeout"])
+        return result("package:android ok")
+
+    monkeypatch.setattr(runner.subprocess, "run", execute)
+    summary = runner.run(SERIAL, "app.apk", "test.apk", tmp_path, timeout=5)
+    assert summary["timed_out"] and not summary["completed"] and not summary["ok"]
+    assert (summary["tests"], len(summary["failed"]), summary["active_test"]) == (tests, failures, active)
+    assert json.loads((tmp_path / "summary.json").read_text()) == summary
+    assert (tmp_path / "junit.xml").read_text().count("<testcase") == tests
+    assert "adb error" in (tmp_path / "instrumentation.txt").read_text()
+
+
+def test_cli_timeout_keeps_the_last_start_and_exits_nonzero(tmp_path):
+    adb = tmp_path / "adb"
+    partial = status("done") + status("slow", 1)
+    adb.write_text(f"""#!/bin/sh
+case "$*" in
+*getprop*) echo 30;;
+*" install "*) echo Success;;
+*instrument*) printf '%s' '{partial}'; exec sleep 30;;
+*meminfo*) echo 'Activities: 2';;
+*) echo 'package:android ok';;
+esac
+""")
+    adb.chmod(0o755)
+    script = run.ROOT / "qa/android/run_instrumentation.py"
+    out = tmp_path / "results"
+    p = subprocess.run([sys.executable, str(script), "--serial", SERIAL, "--apk", "a.apk",
+                        "--test-apk", "b.apk", "--output", str(out), "--timeout", "2"],
+                       capture_output=True, text=True, timeout=15,
+                       env={**os.environ, "PATH": f"{tmp_path}:{os.environ['PATH']}"})
+    assert p.returncode == 1, p.stdout + p.stderr
+    assert "active test: " + CLASS + "#slow" in p.stdout
+    assert (out / "instrumentation.txt").read_text() == partial
+    assert (out / "meminfo.txt").read_text() == "Activities: 2\n"
+    assert json.loads((out / "summary.json").read_text())["tests"] == 1
