@@ -722,6 +722,7 @@ def pair_as_the_app(port, code):
     answer of the server that ended the pairing."""
     import ssl
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
     context.check_hostname = False
     context.verify_mode = ssl.CERT_NONE     # The exchange checks the certificate
     with socket.create_connection(("127.0.0.1", port), timeout=20) as plain, \
