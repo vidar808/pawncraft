@@ -72,6 +72,8 @@ jobs:
   emulator:
     needs: build
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
     timeout-minutes: 90
     strategy:
       fail-fast: false

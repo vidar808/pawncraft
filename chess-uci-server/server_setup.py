@@ -344,6 +344,7 @@ def _probe_connected(sock, cfg, engines, relay_session, deadline):
         if relay_session and _read_line(sock) != "TLS_READY":
             raise ProbeError("tls", "the server did not start encryption over the relay")
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        context.minimum_version = ssl.TLSVersion.TLSv1_2
         context.check_hostname = False
         context.verify_mode = ssl.CERT_NONE   # Self-signed; pinned below, as in the app
         try:
