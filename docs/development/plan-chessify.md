@@ -38,7 +38,7 @@ Chessify's open-source frontend ([ornicar/chessify-frontend](https://github.com/
 
 ### Authentication
 - Firebase Auth (project: `chessfimee-31ab3`)
-- API key: `AIzaSyBYr7oDq5DZFvR-QkDFYWyiUl-h-Nl0Yh4` (public client key)
+- `YOUR_FIREBASE_API_KEY` stands for the Firebase client key in the examples below.
 - Supports anonymous sign-in and email/password
 - Firebase REST API can be used without the Firebase Android SDK
 - Auth endpoints:
@@ -118,7 +118,7 @@ Firebase REST API authentication using `HttpURLConnection` (zero external depend
 
 ```java
 public class ChessifyAuth {
-    private static final String API_KEY = "AIzaSyBYr7oDq5DZFvR-QkDFYWyiUl-h-Nl0Yh4";
+    private static final String API_KEY = "YOUR_FIREBASE_API_KEY";
 
     // All methods are synchronous — call from background thread
     public static AuthResult signInAnonymously() throws IOException { ... }
